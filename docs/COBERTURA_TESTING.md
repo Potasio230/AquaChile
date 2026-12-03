@@ -1,88 +1,60 @@
-# Documento de cobertura de testing frontend
+# Pruebas y cobertura
 
 ## Objetivo
 
-Validar con Vitest y React Testing Library la lógica principal del MVP frontend:
-validaciones, propiedades, estados, manipulación del DOM, navegación protegida,
-postulación e inicio de sesión. Las respuestas del backend se simulan mediante
-`vi.mock`, por lo que las pruebas no requieren MongoDB ni FastAPI en ejecución.
+Verificar el comportamiento del frontend y del backend por separado. La suite
+frontend usa Vitest, React Testing Library y `user-event`; la suite backend usa
+`unittest`, FastAPI `TestClient` y `coverage.py`.
 
-## Herramientas
+## Frontend
 
-- Vitest y entorno `jsdom`.
-- React Testing Library.
-- `@testing-library/user-event` para interacción de usuario.
-- `@testing-library/jest-dom` para verificaciones del DOM.
-- Cobertura V8 con reporte de consola y HTML.
+La cobertura instrumenta los módulos JavaScript y JSX de `src/`, incluidos los
+formularios, navegación, permisos de pantalla, bandeja, evaluación, asistente,
+servicios, utilidades, layouts y hook de desplazamiento. Excluye los archivos de
+prueba y el punto de arranque `src/main.jsx`.
 
-## Casos implementados
+Los 69 casos en 15 archivos cubren validaciones de RUT, teléfono y CV; envío
+exitoso y fallido de formularios; autenticación y permisos de rutas; filtros y
+cierre de sesión; edición de evaluaciones y descarga de CV; mensajes de correo;
+comunicación HTTP; componentes compartidos; navegación, chatbot y scroll.
 
-| N° | Caso | Tipo | Resultado esperado |
-|---:|---|---|---|
-| 1 | RUT válido e inválido | Lógica | Distingue correctamente el dígito verificador |
-| 2 | Teléfono válido e inválido | Lógica | Exige al menos nueve dígitos |
-| 3 | Archivo de currículum | Lógica | Acepta PDF/Word y rechaza ausencia o extensión inválida |
-| 4 | Campo reutilizable | Componente | Aplica props de etiqueta, ayuda y obligatoriedad |
-| 5 | Mensaje de estado | Componente | Muestra éxito y oculta el estado vacío |
-| 6 | Etiqueta de proceso | Componente | Convierte `EN_REVISION` en “En revisión” |
-| 7 | Página de inicio | DOM/navegación | Renderiza contenido y enlace de postulación |
-| 8 | Ruta protegida | Navegación | Redirige al login cuando no existe sesión |
-| 9 | Postulación externa | Integración frontend | Usa una API simulada y muestra código de seguimiento |
-| 10 | Inicio de sesión | Integración frontend | Usa una API simulada, guarda el token y navega a gestión |
-| 11 | Layout público compartido | Componente | Conserva navegación, contenido, footer y asistente |
-| 12 | Ruta inexistente | Integración de rutas | Muestra la página 404 y permite volver al inicio |
-| 13 | Evaluación interna protegida | Integración de rutas | Redirige al login usando el enrutador completo |
-| 14 | Titular del portal | Componente | Muestra el mensaje principal del inicio |
-| 15 | Enlace principal del portal | Navegación | Dirige a `/postulacion` |
-| 16 | Indicador de scroll | Componente | Apunta a la sección de proceso |
-| 17 | Contenido de la sección de proceso | Componente | Muestra su título y descripción |
-| 18 | Imagen del salmón | Accesibilidad | Incluye la imagen con texto alternativo |
-| 19 | Enlaces de Navbar | Componente | Usa los destinos correctos para inicio y postulación |
-| 20 | Ruta activa de Navbar | Navegación | Marca el enlace de la ruta actual |
-| 21 | Clic en nueva evaluación | Navegación | Abre la página del formulario |
-| 22 | Navbar de acceso interno | Navegación | No muestra un enlace a la bandeja antes de iniciar sesión |
+## Backend
 
-## Alcance de cobertura
+La cobertura abarca `backend/api/`: autenticación JWT y roles, rutas HTTP,
+validación de postulación, correo, seguridad, conexión SQLite y los repositorios
+SQLite y MongoDB. Las rutas se prueban con FastAPI `TestClient`. SQLite usa una
+base temporal de prueba; MongoDB y el envío de correo se simulan, por lo que las
+pruebas no acceden a Atlas ni envían correos reales.
 
-Resultado verificado después de integrar los cambios: 22 pruebas aprobadas en 7 archivos.
-Los porcentajes corresponden únicamente a los módulos incluidos en la configuración:
+## Resultados verificados
 
-| Métrica | Cobertura |
-|---|---:|
-| Sentencias | 85,55% |
-| Ramas de decisión | 70,21% |
-| Funciones | 84,61% |
-| Líneas | 90% |
+| Capa | Pruebas | Cobertura | Mínimo aplicado |
+| --- | ---: | ---: | ---: |
+| Frontend | 69 en 15 archivos | 96,72% de líneas | 85% |
+| Backend | 50 en 6 archivos | 99% (cobertura con ramas) | 85% |
 
-La medición incluye los módulos ejercitados por estos casos:
-
-- Validaciones del formulario.
-- `FormField`, `FormStatus`, `StatusBadge` y `ProtectedRoute`.
-- `HomePage`, `PostulacionPage` y `LoginPage`.
-
-Se excluyen del porcentaje los elementos exclusivamente visuales y de integración
-manual, como videos, estilos, chatbot, layouts y conexión real con el backend.
-Estos elementos se validan mediante compilación y revisión responsiva en navegador.
-
-## Uso de mocks
-
-El módulo `services/api.js` se reemplaza en las pruebas de páginas con funciones
-simuladas. De esta manera se controlan las respuestas de login y postulación, se
-evitan datos reales y se comprueba únicamente el comportamiento del frontend.
-
-## Incidencia detectada durante las pruebas
-
-La primera ejecución descubrió que el formulario intentaba usar
-`event.currentTarget` después de una operación asíncrona. La referencia podía ser
-nula al finalizar la petición. Se corrigió guardando el elemento antes del `await`.
+El mínimo se aplica mediante la configuración de cada herramienta. El frontend
+usa V8 en `vite.config.js`; el backend usa `backend/.coveragerc`, que incluye
+ramas y hace fallar el comando si la cobertura baja de 85%.
 
 ## Comandos
+
+Frontend, desde la raíz:
 
 ```bash
 npm test
 npm run test:coverage
 ```
 
-El reporte visual se genera localmente en `coverage/index.html`. La carpeta
-`coverage/` se excluye de Git porque es un resultado generado automáticamente.
+Backend, desde la raíz, en PowerShell:
 
+```powershell
+backend/.venv/Scripts/python -m unittest discover -s backend/tests -v
+backend/.venv/Scripts/python -m coverage run --rcfile=backend/.coveragerc -m unittest discover -s backend/tests
+backend/.venv/Scripts/python -m coverage report --rcfile=backend/.coveragerc
+backend/.venv/Scripts/python -m coverage html --rcfile=backend/.coveragerc
+```
+
+Los reportes HTML se generan en `coverage/index.html` para el frontend y
+`backend/htmlcov/index.html` para el backend. Ambos directorios se excluyen de
+Git porque son resultados generados.

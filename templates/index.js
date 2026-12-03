@@ -1,6 +1,6 @@
 export const datosFake = {
   nombre: "Carlos Mendoza Silva",
-  correo: "carlos.mendoza@correo.demo",
+  correo: "raulferrini@gmail.com",
   cargo: "Operario de Centro de Cultivo",
 };
 

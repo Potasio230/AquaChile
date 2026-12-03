@@ -11,6 +11,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "templates"
 RESEND_API_URL = "https://api.resend.com/emails"
+# Cloudflare rechaza el User-Agent por defecto de urllib ("Python-urllib/...") con 1010.
+RESEND_USER_AGENT = "AquaChile/1.0"
 
 
 def _config():
@@ -52,12 +54,46 @@ def _send_email(config, recipient, subject, html_body, text_body, attachment=Non
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
+            "User-Agent": RESEND_USER_AGENT,
         },
         method="POST",
     )
     timeout = float(os.getenv("RESEND_TIMEOUT_SECONDS", "10"))
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        response.read()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            response.read()
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode("utf-8", errors="replace")[:300]
+        raise OSError(f"Resend {error.code}: {detail}") from error
+
+
+def send_test_notification():
+    """Envía el correo de prueba del botón del home con la config del servidor."""
+    config = _config()
+    if not config:
+        return {"estado": "no_configurado", "detalle": "Configura RESEND_API_KEY y RESEND_FROM en .env"}
+
+    recipient = os.getenv("CORREO_PRUEBA", "").strip()
+    if not recipient:
+        return {"estado": "sin_destinatario", "detalle": "Configura CORREO_PRUEBA en .env"}
+
+    html = _render_template("email_prueba.html", {
+        "nombre": "Carlos Mendoza Silva",
+        "correo": "carlos.mendoza@correo.demo",
+        "cargo": "Operario de Centro de Cultivo",
+    })
+    try:
+        _send_email(
+            config,
+            recipient,
+            "Confirmación de postulación - AquaChile",
+            html,
+            "Correo de prueba de AquaChile",
+        )
+    except (OSError, ValueError) as error:
+        logger.warning("No se pudo enviar el correo de prueba: %s", error)
+        return {"estado": "fallido", "detalle": str(error)}
+    return {"estado": "enviado", "destinatario": recipient}
 
 
 def send_application_notifications(record, cv_content, cv_content_type=None):
@@ -116,6 +152,7 @@ def send_application_notifications(record, cv_content, cv_content_type=None):
         )
 
     sent = {}
+    expected = [notification[0] for notification in notifications]
     for key, recipient, subject, template, values, text_body, attachment in notifications:
         try:
             _send_email(
@@ -130,10 +167,14 @@ def send_application_notifications(record, cv_content, cv_content_type=None):
         except (OSError, ValueError) as error:
             logger.warning("No se pudo enviar la notificación de %s: %s", key, error)
 
-    if all(sent.values()):
-        status = "enviado"
-    elif any(sent.values()):
-        status = "parcial"
-    else:
+    if not sent:
         status = "fallido"
-    return {"estado": status, **sent}
+    elif all(sent.get(name) for name in expected):
+        status = "enviado"
+    else:
+        status = "parcial"
+    return {
+        "estado": status,
+        "candidato": sent.get("candidato", False),
+        "analista": sent.get("analista", False),
+    }

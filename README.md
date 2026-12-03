@@ -70,6 +70,7 @@ El repositorio incluye plantillas HTML para los mensajes previstos en el flujo:
 - **Frontend:** React 19, Vite, CSS moderno responsivo, Google Fonts (`PT Sans`).
 - **Diseño responsivo:** Bootstrap 5 y estilos propios con identidad AquaChile.
 - **Backend incluido:** FastAPI / Python, con MongoDB Atlas o SQLite local.
+- **Seguridad interna:** JWT firmado con HS256, vencimiento de una hora y permisos por rol validados en la API.
 - **Notificaciones:** el backend envía confirmación HTML al candidato y aviso al analista con el CV adjunto mediante Resend.
 - **Documentos:** carga y descarga autenticada de CVs mediante GridFS en MongoDB o carpetas privadas de Google Drive al activar `CV_STORAGE=drive`.
 - **Entrevistas:** Google Calendar desde la ficha interna, con invitación al correo del postulante y reprogramación. Requiere autorización OAuth del backend; consulta [configuración y prueba de Google](docs/GOOGLE_SERVICIOS.md).
@@ -131,6 +132,10 @@ npm run dev
 ```
 La aplicación abre en `http://localhost:5173/`. El frontend llama a `/api` en su mismo origen y Vite redirige esas peticiones al backend en `http://127.0.0.1:8001` (ver `vite.config.js`), así que no hace falta configurar CORS en desarrollo. Si el backend corre en otro puerto, define `VITE_API_PROXY_TARGET` en `.env`.
 
+Para el backend, configura en `.env` una `JWT_SECRET_KEY` propia de al menos 32 bytes aleatorios. No uses el valor de ejemplo ni publiques esta clave.
+
+En el sistema interno, `ADMIN` solo consulta las postulaciones y sus métricas; el equipo de Reclutamiento y Psicología comparte una cuenta para gestionar evaluaciones. Los cambios de fase se validan en orden y requieren resultado y observaciones para avanzar desde la citación. La API vuelve a comprobar permisos y requisitos en cada operación.
+
 ### 2. Iniciar el Backend & Servicios
 
 Windows (PowerShell), desde la raíz del repositorio:
@@ -154,13 +159,15 @@ La configuración recomendada utiliza MongoDB Atlas. El modo SQLite se conserva
 para que la demostración local funcione sin Internet. Consulta `backend/README.md`
 para configurar la base de datos y el envío de correos con Resend. Sin
 `RESEND_API_KEY`, las postulaciones se guardan normalmente, pero no se envían correos.
+El botón "Probar envío con Resend" del home usa `POST /api/correo-prueba`: la clave
+y el remitente se manejan solo en el backend.
 
 ### 3. Probar el flujo completo
 
 1. Abre `http://localhost:5173/postulacion`, completa el formulario y adjunta un CV.
-2. Entra a `http://localhost:5173/acceso-interno`.
-3. Usa `rrhh@aquachile.demo` / `AquaChile2026`.
-4. Revisa la postulación y registra el resultado de la evaluación.
+2. Entra a `http://localhost:5173/acceso-interno`. La misma pantalla sirve para administración y para el equipo.
+3. Para el equipo, usa `equipo@aquachile.demo` / `123456`; para administración, `rrhh@aquachile.demo` / `123456`.
+4. Según la cuenta, se abre la bandeja del equipo o el panel administrativo, cuyas métricas se actualizan cada 30 segundos.
 
 ### 4. Ejecutar pruebas frontend
 
@@ -169,8 +176,17 @@ npm test
 npm run test:coverage
 ```
 
-La suite incluye pruebas del layout compartido, navegación, formularios y validaciones con Vitest, React Testing Library y mocks de la API.
-El alcance y los resultados esperados están documentados en
-`docs/COBERTURA_TESTING.md`.
+La suite incluye pruebas del layout compartido, navegación, permisos de ruta, formularios, validaciones y comunicación HTTP simulada con Vitest, React Testing Library y `user-event`. `npm run test:coverage` genera el reporte y falla si la cobertura de líneas de los módulos configurados baja del 85%.
+
+Pruebas y cobertura del backend, desde la raíz:
+
+```powershell
+backend/.venv/Scripts/python -m unittest discover -s backend/tests -v
+backend/.venv/Scripts/python -m coverage run --rcfile=backend/.coveragerc -m unittest discover -s backend/tests
+backend/.venv/Scripts/python -m coverage report --rcfile=backend/.coveragerc
+backend/.venv/Scripts/python -m coverage html --rcfile=backend/.coveragerc
+```
+
+La medición del backend falla si la cobertura de líneas baja del 85%. El reporte HTML queda en `backend/htmlcov/index.html`. El alcance y los resultados verificados se documentan en `docs/COBERTURA_TESTING.md`.
 
 La API incluida usa MongoDB o SQLite.
