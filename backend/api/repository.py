@@ -9,16 +9,9 @@ from gridfs import GridFS
 from pymongo import ASCENDING, DESCENDING, MongoClient
 
 from .database import BASE_DIR, connect, init_database
+from .demo_users import DEMO_USERS, LEGACY_DEMO_EMAILS
 from .security import hash_password, is_password_hash, verify_password
-
-
-DEMO_USER = {
-    "nombre": "Paula Gutiérrez",
-    "email": "rrhh@aquachile.demo",
-    "rol": "ADMIN",
-    "clave": hash_password("AquaChile2026"),
-    "activo": True,
-}
+from .workflow import transition_error
 
 
 class SQLiteRepository:
@@ -142,6 +135,8 @@ class SQLiteRepository:
             current = db.execute("SELECT estado FROM postulacion WHERE id_postulacion = ?", (numeric_id,)).fetchone()
             if not current:
                 return False
+            if transition_error(current["estado"], status, result, notes):
+                return False
             db.execute(
                 """UPDATE postulacion SET estado = ?, resultado = ?, nota_evaluacion = ?,
                    fecha_actualizacion = CURRENT_TIMESTAMP WHERE id_postulacion = ?""",
@@ -188,8 +183,18 @@ class MongoRepository:
         self.db.postulaciones.create_index([("codigo", ASCENDING)], unique=True)
         self.db.postulaciones.create_index([("fecha_registro", DESCENDING)])
         self.db.auditorias.create_index([("id_postulacion", ASCENDING), ("fecha_evento", DESCENDING)])
-        self.db.usuarios.update_one(
-            {"email": DEMO_USER["email"]}, {"$setOnInsert": DEMO_USER}, upsert=True
+        for user in DEMO_USERS:
+            initial_user = {"email": user["email"]}
+            self.db.usuarios.update_one(
+                {"email": user["email"]},
+                {"$set": {
+                    "nombre": user["nombre"], "rol": user["rol"],
+                    "clave": user["clave"], "activo": user["activo"],
+                }, "$setOnInsert": initial_user},
+                upsert=True,
+            )
+        self.db.usuarios.update_many(
+            {"email": {"$in": list(LEGACY_DEMO_EMAILS)}}, {"$set": {"activo": False}}
         )
 
     def ping(self):
@@ -266,6 +271,8 @@ class MongoRepository:
         object_id = ObjectId(application_id)
         current = self.db.postulaciones.find_one({"_id": object_id}, {"estado": 1})
         if not current:
+            return False
+        if transition_error(current.get("estado"), status, result, notes):
             return False
         now = datetime.now(timezone.utc)
         self.db.postulaciones.update_one(

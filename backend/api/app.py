@@ -13,8 +13,10 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .repository import create_repository
-from .email_service import send_application_notifications
+from .email_service import send_application_notifications, send_test_notification
 from . import google_services
+from .security import create_access_token, decode_access_token, JWT_LIFETIME_SECONDS
+from .workflow import transition_error
 
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -31,7 +33,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-TOKENS = {}
+INTERNAL_ROLES = {"ADMIN", "ANALISTA", "PSICOLOGO"}
+EVALUATION_ROLES = {"PSICOLOGO"}
 ESTADOS = {"POSTULADO", "EN_REVISION", "CITADO", "EVALUADO", "APTO", "NO_APTO", "CANCELADO"}
 ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx"}
 MAX_CV_SIZE = 10 * 1024 * 1024
@@ -62,19 +65,28 @@ class AnalistaRequest(BaseModel):
     correo_analista: str
 
 
-def require_user(authorization: str | None):
+def get_jwt_secret():
+    secret = os.getenv("JWT_SECRET_KEY", "")
+    if len(secret.encode("utf-8")) < 32 or secret.startswith("CAMBIAR_"):
+        raise RuntimeError("Configura JWT_SECRET_KEY con al menos 32 bytes en .env")
+    return secret
+
+
+def require_user(authorization: str | None, allowed_roles=None):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Debes iniciar sesión")
-    user = TOKENS.get(authorization.removeprefix("Bearer "))
-    if not user:
-        raise HTTPException(status_code=401, detail="La sesión expiró")
-    if user.get('rol') not in {'ADMIN', 'ANALISTA', 'PSICOLOGO'}:
-        raise HTTPException(status_code=403, detail='No tienes permisos para esta función interna')
-    return user
+    try:
+        user = decode_access_token(authorization.removeprefix("Bearer "), get_jwt_secret())
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(status_code=401, detail="La sesión expiró o no es válida") from error
+    if allowed_roles and user["role"] not in allowed_roles:
+        raise HTTPException(status_code=403, detail="Tu rol no tiene permiso para esta función")
+    return {"email": user["email"], "nombre": user["nombre"], "rol": user["role"]}
 
 
 @app.on_event("startup")
 def startup():
+    get_jwt_secret()
     repository.initialize()
 
 
@@ -89,9 +101,11 @@ def login(payload: LoginRequest):
     user = repository.authenticate(payload.email, payload.clave)
     if not user:
         raise HTTPException(status_code=401, detail="Correo o contraseña incorrectos")
-    token = secrets.token_urlsafe(32)
-    TOKENS[token] = user
-    return {"token": token, "usuario": user}
+    try:
+        token = create_access_token(user, get_jwt_secret())
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    return {"token": token, "token_type": "bearer", "expires_in": JWT_LIFETIME_SECONDS, "usuario": user}
 
 
 @app.post("/api/postulaciones", status_code=201)
@@ -173,6 +187,14 @@ def create_application(
     }
 
 
+@app.post("/api/correo-prueba")
+def enviar_correo_prueba():
+    resultado = send_test_notification()
+    if resultado["estado"] in {"sin_destinatario", "no_configurado"}:
+        raise HTTPException(status_code=400, detail=resultado["detalle"])
+    return resultado
+
+
 @app.post("/api/analistas", status_code=201)
 def create_analyst_request(payload: AnalistaRequest):
     request_id = repository.create_analyst_request({
@@ -191,13 +213,13 @@ def create_analyst_request(payload: AnalistaRequest):
 
 @app.get("/api/postulaciones")
 def list_applications(authorization: str | None = Header(default=None)):
-    require_user(authorization)
+    require_user(authorization, INTERNAL_ROLES)
     return repository.list_applications()
 
 
 @app.get("/api/postulaciones/{application_id}")
 def get_application(application_id: str, authorization: str | None = Header(default=None)):
-    require_user(authorization)
+    require_user(authorization, INTERNAL_ROLES)
     record = repository.get_application(application_id)
     if not record:
         raise HTTPException(status_code=404, detail="Postulación no encontrada")
@@ -206,7 +228,7 @@ def get_application(application_id: str, authorization: str | None = Header(defa
 
 @app.get("/api/postulaciones/{application_id}/cv")
 def download_cv(application_id: str, authorization: str | None = Header(default=None)):
-    require_user(authorization)
+    require_user(authorization, INTERNAL_ROLES)
     stored_file = repository.get_cv(application_id)
     if not stored_file:
         raise HTTPException(status_code=404, detail="Currículum no encontrado")
@@ -224,10 +246,18 @@ def update_evaluation(
     payload: EvaluacionRequest,
     authorization: str | None = Header(default=None),
 ):
-    user = require_user(authorization)
+    user = require_user(authorization, EVALUATION_ROLES)
     new_status = payload.estado.upper()
     if new_status not in ESTADOS:
         raise HTTPException(status_code=400, detail="Estado de evaluación inválido")
+    application = repository.get_application(application_id)
+    if not application:
+        raise HTTPException(status_code=404, detail="Postulación no encontrada")
+    workflow_error = transition_error(
+        application.get("estado"), new_status, payload.resultado, payload.nota_evaluacion
+    )
+    if workflow_error:
+        raise HTTPException(status_code=409, detail=workflow_error)
     updated = repository.update_evaluation(
         application_id, new_status, payload.resultado, payload.nota_evaluacion, user["email"]
     )
@@ -238,7 +268,7 @@ def update_evaluation(
 
 @app.get("/api/dashboard/resumen")
 def dashboard_summary(authorization: str | None = Header(default=None)):
-    require_user(authorization)
+    require_user(authorization, INTERNAL_ROLES)
     return repository.summary()
 
 
@@ -251,7 +281,7 @@ def google_configuration(authorization: str | None = Header(default=None)):
 
 @app.post('/api/postulaciones/{application_id}/entrevista')
 def schedule_interview(application_id: str, payload: CitaRequest, authorization: str | None = Header(default=None)):
-    user = require_user(authorization)
+    user = require_user(authorization, EVALUATION_ROLES)
     record = repository.get_application(application_id)
     if not record:
         raise HTTPException(404, 'Postulación no encontrada')

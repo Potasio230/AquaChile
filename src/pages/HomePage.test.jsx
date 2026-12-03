@@ -1,7 +1,11 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import HomePage from './HomePage'
+import { enviarPostulacion } from '../services/resendService'
+
+vi.mock('../services/resendService', () => ({ enviarPostulacion: vi.fn() }))
 
 // Los assets binarios (video, imágenes) no existen en el entorno de test,
 // se reemplazan por strings vacíos para evitar errores de importación.
@@ -51,5 +55,37 @@ describe('HomePage', () => {
   it('muestra la imagen del salmón con su alt text', () => {
     renderHomePage()
     expect(screen.getByAltText(/salmón aquachile/i)).toBeInTheDocument()
+  })
+
+  it('muestra confirmación cuando la prueba de correo se completa', async () => {
+    enviarPostulacion.mockResolvedValue({ data: { id: 'test' }, error: null })
+    const user = userEvent.setup()
+    renderHomePage()
+
+    await user.click(screen.getByRole('button', { name: 'Probar envío con Resend' }))
+
+    expect(await screen.findByText(/correo de prueba enviado con éxito/i)).toBeVisible()
+    expect(enviarPostulacion).toHaveBeenCalledOnce()
+  })
+
+  it('muestra el error devuelto por el servicio de correo', async () => {
+    enviarPostulacion.mockResolvedValue({ data: null, error: { message: 'Servicio no disponible' } })
+    const user = userEvent.setup()
+    renderHomePage()
+
+    await user.click(screen.getByRole('button', { name: 'Probar envío con Resend' }))
+
+    expect(await screen.findByText(/Servicio no disponible/)).toBeVisible()
+  })
+
+  it('muestra los errores inesperados del servicio de correo', async () => {
+    enviarPostulacion.mockRejectedValue(new Error('Fallo inesperado'))
+    const user = userEvent.setup()
+    renderHomePage()
+
+    await user.click(screen.getByRole('button', { name: 'Probar envío con Resend' }))
+
+    expect(await screen.findByText(/Fallo inesperado/)).toBeVisible()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Probar envío con Resend' })).toBeEnabled())
   })
 })

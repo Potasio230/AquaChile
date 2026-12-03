@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from .security import hash_password
+from .demo_users import DEMO_USERS, LEGACY_DEMO_EMAILS
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DB_PATH = Path(os.getenv("AQUACHILE_SQLITE_PATH", BASE_DIR / "data" / "aquachile.db"))
@@ -87,12 +87,21 @@ def init_database():
             );
             """
         )
-        db.execute(
-            """
-            INSERT OR IGNORE INTO usuario (nombre, email, rol, clave)
-            VALUES (?, ?, ?, ?)
-            """,
-            ("Paula Gutiérrez", "rrhh@aquachile.demo", "ADMIN", hash_password("AquaChile2026")),
+        for user in DEMO_USERS:
+            db.execute(
+                """
+                INSERT OR IGNORE INTO usuario (nombre, email, rol, clave, activo)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (user["nombre"], user["email"], user["rol"], user["clave"], int(user["activo"])),
+            )
+            db.execute(
+                "UPDATE usuario SET nombre = ?, rol = ?, clave = ?, activo = ? WHERE lower(email) = lower(?)",
+                (user["nombre"], user["rol"], user["clave"], int(user["activo"]), user["email"]),
+            )
+        db.executemany(
+            "UPDATE usuario SET activo = 0 WHERE lower(email) = lower(?)",
+            [(email,) for email in LEGACY_DEMO_EMAILS],
         )
         db.commit()
 
