@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api } from '../services/api'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
+import AiCopilotPanel from '../components/AiCopilotPanel'
 import InterviewScheduler from '../components/InterviewScheduler'
 import { descargarCurriculum } from '../services/googleDriveService'
 import StatusBadge from '../components/StatusBadge'
@@ -212,6 +213,21 @@ function EvaluacionPage() {
               )}
             </div>
             {canEditEvaluation && <InterviewScheduler key={id} applicationId={id} calendar={application.calendar} candidateEmail={application.email} />}
+            <AiCopilotPanel
+              application={application}
+              onApplyDraft={canEditEvaluation ? (draft) => {
+                setForm((prev) => ({
+                  ...prev,
+                  estado: draft.estado || prev.estado,
+                  resultado: draft.resultado || prev.resultado,
+                  nota_evaluacion: draft.nota_evaluacion || prev.nota_evaluacion,
+                }))
+                setStatus({
+                  type: 'success',
+                  message: 'Borrador IA cargado en el formulario. Revísalo y pulsa "Guardar evaluación" para confirmar.',
+                })
+              } : undefined}
+            />
           </>
         )}
       </div>

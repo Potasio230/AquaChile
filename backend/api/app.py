@@ -1,5 +1,7 @@
+from collections import deque
 import os
 import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
@@ -8,13 +10,19 @@ from zipfile import ZipFile, BadZipFile
 from typing import Annotated
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .repository import create_repository
 from .email_service import send_application_notifications, send_test_notification
+from .ai_service import (
+    AIServiceError,
+    analizar_candidato_cv,
+    chat_salmon,
+    redactar_informe_star,
+)
 from . import google_services
 from .security import create_access_token, decode_access_token, JWT_LIFETIME_SECONDS
 from .workflow import transition_error
@@ -40,6 +48,24 @@ EVALUATION_ROLES = {"PSICOLOGO"}
 ESTADOS = {"POSTULADO", "EN_REVISION", "CITADO", "EVALUADO", "APTO", "NO_APTO", "CANCELADO"}
 ALLOWED_EXTENSIONS = {".pdf", ".doc", ".docx"}
 MAX_CV_SIZE = 10 * 1024 * 1024
+MAX_CHAT_MESSAGE_LEN = 500
+MAX_NOTES_LEN = 8000
+CHAT_RATE_LIMIT_MAX = 15
+CHAT_RATE_LIMIT_WINDOW_SEC = 60
+_CHAT_RATE_BUCKETS: dict[str, deque] = {}
+
+
+def enforce_chat_rate_limit(client_key: str):
+    now = time.monotonic()
+    bucket = _CHAT_RATE_BUCKETS.setdefault(client_key, deque())
+    while bucket and (now - bucket[0]) > CHAT_RATE_LIMIT_WINDOW_SEC:
+        bucket.popleft()
+    if len(bucket) >= CHAT_RATE_LIMIT_MAX:
+        raise HTTPException(
+            status_code=429,
+            detail="Has enviado demasiadas consultas seguidas. Espera un minuto antes de volver a intentar.",
+        )
+    bucket.append(now)
 
 
 class LoginRequest(BaseModel):
@@ -51,6 +77,15 @@ class EvaluacionRequest(BaseModel):
     estado: str
     resultado: str | None = None
     nota_evaluacion: str | None = None
+
+
+class ChatRequest(BaseModel):
+    mensaje: str
+    historial: list[dict] | None = None
+
+
+class InformeStarRequest(BaseModel):
+    notas_entrevista: str
 
 
 class CitaRequest(BaseModel):
@@ -286,6 +321,85 @@ def update_evaluation(
 def dashboard_summary(authorization: str | None = Header(default=None)):
     require_user(authorization, INTERNAL_ROLES)
     return repository.summary()
+
+
+@app.post("/api/demo/seed", tags=["Demo"])
+def demo_seed(authorization: str | None = Header(default=None)):
+    require_user(authorization, INTERNAL_ROLES)
+    repository.seed_applications()
+    return {"mensaje": "Postulaciones de prueba cargadas correctamente"}
+
+
+@app.post("/api/demo/clear", tags=["Demo"])
+def demo_clear(authorization: str | None = Header(default=None)):
+    require_user(authorization, INTERNAL_ROLES)
+    repository.clear_applications()
+    return {"mensaje": "Bandeja limpiada correctamente"}
+
+
+@app.post("/api/demo/simulate-one", tags=["Demo"])
+def demo_simulate_one(authorization: str | None = Header(default=None)):
+    require_user(authorization, INTERNAL_ROLES)
+    app_id = repository.simulate_one()
+    return {"mensaje": "Nueva postulación simulada", "id": app_id}
+
+
+@app.post("/api/ia/chat", tags=["IA"])
+def ia_chat_salmon(payload: ChatRequest, request: Request):
+    client_ip = request.client.host if request.client else "unknown"
+    enforce_chat_rate_limit(client_ip)
+    mensaje = (payload.mensaje or "").strip()
+    if not mensaje:
+        raise HTTPException(status_code=400, detail="El mensaje no puede estar vacío")
+    if len(mensaje) > MAX_CHAT_MESSAGE_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"El mensaje supera el máximo permitido de {MAX_CHAT_MESSAGE_LEN} caracteres",
+        )
+    try:
+        return chat_salmon(mensaje, payload.historial)
+    except AIServiceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+
+
+@app.post("/api/ia/candidatos/{application_id}/analizar-cv", tags=["IA"])
+def ia_analizar_candidato(application_id: str, authorization: str | None = Header(default=None)):
+    require_user(authorization, INTERNAL_ROLES)
+    record = repository.get_application(application_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Postulación no encontrada")
+    cv_file = repository.get_cv(application_id)
+    try:
+        return analizar_candidato_cv(record, cv_file)
+    except AIServiceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
+
+
+@app.post("/api/ia/candidatos/{application_id}/redactar-informe", tags=["IA"])
+def ia_redactar_informe(
+    application_id: str,
+    payload: InformeStarRequest,
+    authorization: str | None = Header(default=None),
+):
+    require_user(authorization, INTERNAL_ROLES)
+    notas = (payload.notas_entrevista or "").strip()
+    if len(notas) < 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Ingresa al menos una nota breve de la entrevista para analizar bajo método STAR",
+        )
+    if len(notas) > MAX_NOTES_LEN:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Las notas superan el máximo permitido de {MAX_NOTES_LEN} caracteres",
+        )
+    record = repository.get_application(application_id)
+    if not record:
+        raise HTTPException(status_code=404, detail="Postulación no encontrada")
+    try:
+        return redactar_informe_star(record, notas)
+    except AIServiceError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from error
 
 
 @app.get('/api/integraciones/google')

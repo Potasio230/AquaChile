@@ -42,5 +42,8 @@ export const api = {
   downloadCv: (id) => download(`/postulaciones/${id}/cv`),
   updateEvaluation: (id, values) => request(`/postulaciones/${id}/evaluacion`, { method: 'PATCH', body: JSON.stringify(values) }),
   getSummary: () => request('/dashboard/resumen'),
+  seedDemo: () => request('/demo/seed', { method: 'POST' }),
+  clearDemo: () => request('/demo/clear', { method: 'POST' }),
+  simulateOne: () => request('/demo/simulate-one', { method: 'POST' }),
 }
 
