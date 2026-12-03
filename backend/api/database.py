@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-from .security import hash_password
+from .demo_users import DEMO_USERS, LEGACY_DEMO_EMAILS
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 DB_PATH = Path(os.getenv("AQUACHILE_SQLITE_PATH", BASE_DIR / "data" / "aquachile.db"))
@@ -61,6 +61,17 @@ def init_database():
                 fecha_actualizacion TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS solicitudes_evaluacion (
+                id_solicitud INTEGER PRIMARY KEY AUTOINCREMENT,
+                familia_cargo TEXT NOT NULL,
+                area TEXT NOT NULL,
+                turno TEXT NOT NULL,
+                fecha_informe TEXT NOT NULL,
+                analista TEXT NOT NULL,
+                correo_analista TEXT NOT NULL,
+                fecha_registro TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
             CREATE TABLE IF NOT EXISTS auditoria (
                 id_auditoria INTEGER PRIMARY KEY AUTOINCREMENT,
                 id_postulacion INTEGER NOT NULL,
@@ -70,14 +81,37 @@ def init_database():
                 fecha_evento TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (id_postulacion) REFERENCES postulacion(id_postulacion)
             );
+            CREATE TABLE IF NOT EXISTS calendario (
+                id_postulacion INTEGER PRIMARY KEY REFERENCES postulacion(id_postulacion),
+                datos TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS oferta (
+                id TEXT PRIMARY KEY,
+                datos TEXT NOT NULL,
+                publicada INTEGER NOT NULL DEFAULT 0
+            );
             """
         )
-        db.execute(
-            """
-            INSERT OR IGNORE INTO usuario (nombre, email, rol, clave)
-            VALUES (?, ?, ?, ?)
-            """,
-            ("Paula Gutiérrez", "rrhh@aquachile.demo", "ADMIN", hash_password("AquaChile2026")),
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(postulacion)')}
+        if 'oferta_id' not in columns:
+            db.execute('ALTER TABLE postulacion ADD COLUMN oferta_id TEXT REFERENCES oferta(id)')
+        if 'oferta_snapshot' not in columns:
+            db.execute('ALTER TABLE postulacion ADD COLUMN oferta_snapshot TEXT')
+        for user in DEMO_USERS:
+            db.execute(
+                """
+                INSERT OR IGNORE INTO usuario (nombre, email, rol, clave, activo)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (user["nombre"], user["email"], user["rol"], user["clave"], int(user["activo"])),
+            )
+            db.execute(
+                "UPDATE usuario SET nombre = ?, rol = ?, clave = ?, activo = ? WHERE lower(email) = lower(?)",
+                (user["nombre"], user["rol"], user["clave"], int(user["activo"]), user["email"]),
+            )
+        db.executemany(
+            "UPDATE usuario SET activo = 0 WHERE lower(email) = lower(?)",
+            [(email,) for email in LEGACY_DEMO_EMAILS],
         )
         db.commit()
 

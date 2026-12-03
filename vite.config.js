@@ -7,7 +7,9 @@ export default defineConfig(({ mode }) => {
   // heredada del entorno del IDE): se fija acá y se puede sobrescribir con
   // VITE_API_PROXY_TARGET.
   const apiTarget = (env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8001').replace(/\/+$/, '')
-  const apiProxy = { '/api': { target: apiTarget, changeOrigin: true } }
+  const apiProxy = {
+    '/api': { target: apiTarget, changeOrigin: true },
+  }
   console.log(`[vite] proxy /api -> ${apiTarget}`)
 
   return {
@@ -22,16 +24,9 @@ export default defineConfig(({ mode }) => {
         provider: 'v8',
         reporter: ['text', 'html'],
         reportsDirectory: './coverage',
-        include: [
-          'src/utils/validation.js',
-          'src/components/FormField.jsx',
-          'src/components/FormStatus.jsx',
-          'src/components/StatusBadge.jsx',
-          'src/components/ProtectedRoute.jsx',
-          'src/pages/HomePage.jsx',
-          'src/pages/PostulacionPage.jsx',
-          'src/pages/LoginPage.jsx',
-        ],
+        include: ['src/**/*.js', 'src/**/*.jsx'],
+        exclude: ['src/**/*.test.js', 'src/**/*.test.jsx', 'src/test/**', 'src/main.jsx'],
+        thresholds: { lines: 85 },
       },
     },
   }

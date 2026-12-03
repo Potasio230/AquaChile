@@ -1,9 +1,17 @@
 node_modules/
 dist/
 coverage/
+.coverage
 .env
+.env.*
+!.env.example
+.secrets/
+client_secret*.json
+google-token*.json
 .DS_Store
 backend/.venv/
+backend/.coverage
+backend/htmlcov/
 __pycache__/
 *.py[cod]
 backend/data/*.db

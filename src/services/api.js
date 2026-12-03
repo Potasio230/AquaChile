@@ -3,7 +3,7 @@ const API_URL = import.meta.env.DEV
   ? '/api'
   : (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001/api')
 
-async function request(path, options = {}) {
+export async function request(path, options = {}) {
   const token = sessionStorage.getItem('aquachile-token')
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
@@ -14,7 +14,10 @@ async function request(path, options = {}) {
     },
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.detail || 'No fue posible completar la operación')
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((item) => `${item.loc?.at(-1) || 'Campo'}: ${item.msg}`).join('. ') : data.detail
+    throw new Error(detail || 'No fue posible completar la operación')
+  }
   return data
 }
 
@@ -33,6 +36,7 @@ async function download(path) {
 export const api = {
   login: (credentials) => request('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
   createApplication: (formData) => request('/postulaciones', { method: 'POST', body: formData }),
+  createAnalystRequest: (values) => request('/analistas', { method: 'POST', body: JSON.stringify(values) }),
   listApplications: () => request('/postulaciones'),
   getApplication: (id) => request(`/postulaciones/${id}`),
   downloadCv: (id) => download(`/postulaciones/${id}/cv`),

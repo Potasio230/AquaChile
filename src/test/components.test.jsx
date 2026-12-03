@@ -22,5 +22,12 @@ describe('componentes reutilizables', () => {
     render(<StatusBadge status="EN_REVISION" />)
     expect(screen.getByText('En revisión')).toHaveClass('status-en_revision')
   })
+
+  it('StatusBadge usa el estado predeterminado y conserva un estado desconocido', () => {
+    const { rerender } = render(<StatusBadge />)
+    expect(screen.getByText('Postulado')).toBeInTheDocument()
+    rerender(<StatusBadge status="NUEVO" />)
+    expect(screen.getByText('NUEVO')).toHaveClass('status-nuevo')
+  })
 })
 

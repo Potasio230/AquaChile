@@ -1,0 +1,13 @@
+[run]
+branch = True
+source = backend/api
+omit = backend/api/__init__.py
+data_file = backend/.coverage
+
+[report]
+show_missing = True
+skip_empty = True
+fail_under = 85
+
+[html]
+directory = backend/htmlcov

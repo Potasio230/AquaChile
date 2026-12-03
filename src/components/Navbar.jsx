@@ -9,7 +9,14 @@ function Navbar({ variant = 'public' }) {
   const isHome = location.pathname === '/'
   const isApplicationForm = location.pathname === '/postulacion'
   const isInternal = variant === 'internal'
-  const isLogin = location.pathname === '/acceso-interno'
+  const isLogin = ['/acceso-interno', '/administracion/acceso'].includes(location.pathname)
+  let storedUser = null
+  try {
+    storedUser = JSON.parse(sessionStorage.getItem('aquachile-user') || 'null')
+  } catch {
+    storedUser = null
+  }
+  const isAdmin = location.pathname.startsWith('/administracion') || storedUser?.rol === 'ADMIN'
 
   useEffect(() => {
     let lastScrollTop = 0
@@ -52,7 +59,8 @@ function Navbar({ variant = 'public' }) {
       <nav className={menuOpen ? 'open' : ''} aria-label="Navegación principal">
         {isInternal ? (
           <>
-            {!isLogin && <NavLink to="/gestion">Bandeja de postulantes</NavLink>}
+            {!isLogin && isAdmin && <NavLink to="/administracion">Panel administrativo</NavLink>}
+            {!isLogin && isAdmin && <NavLink to="/administracion/ofertas">Gestionar ofertas</NavLink>}
             <Link to="/">Volver al portal</Link>
           </>
         ) : (
@@ -60,6 +68,7 @@ function Navbar({ variant = 'public' }) {
             <NavLink to="/" end>Inicio</NavLink>
             {isHome ? <a href="#proceso">¿Cómo funciona?</a> : <Link to="/#proceso">¿Cómo funciona?</Link>}
             <NavLink to="/postulacion">Nueva evaluación</NavLink>
+            <NavLink to="/ofertas">Ofertas laborales</NavLink>
             <Link to="/acceso-interno">Acceso interno</Link>
           </>
         )}
