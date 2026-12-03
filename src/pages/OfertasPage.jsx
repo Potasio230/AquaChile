@@ -9,6 +9,7 @@ import '../styles/offers.css'
 export default function OfertasPage() {
   const [offers, setOffers] = useState([])
   const [search, setSearch] = useState('')
+  const [locationFilter, setLocationFilter] = useState('')
   const [family, setFamily] = useState('')
   const [status, setStatus] = useState({ type: 'loading', message: 'Cargando oportunidades…' })
 
@@ -28,31 +29,34 @@ export default function OfertasPage() {
   }, [loadOffers])
 
   const visible = offers.filter((offer) => (!family || offer.familia_cargo === family)
-    && `${offer.cargo} ${offer.ubicacion} ${offer.descripcion}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))
+    && (!locationFilter || offer.ubicacion === locationFilter)
+    && `${offer.cargo} ${offer.descripcion}`.toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es')))
   const families = [...new Set([...familias, ...offers.map((offer) => offer.familia_cargo)])].sort()
-  const suggestions = [...new Set([
-    ...offers.map((offer) => offer.cargo),
-    ...offers.map((offer) => offer.ubicacion),
-    ...cargos,
-    ...localidades,
-  ])].filter(Boolean)
+  const locations = [...new Set([...localidades, ...offers.map((offer) => offer.ubicacion)])].filter(Boolean).sort()
+  const cargoSuggestions = [...new Set([...offers.map((offer) => offer.cargo), ...cargos])].filter(Boolean)
 
   return (
     <section className="offers-page">
       <div className="offers-shell">
         <header className="offers-heading"><span className="section-kicker">Trabaja con nosotros</span><h1>Oportunidades laborales</h1><p>Conoce las ofertas disponibles y encuentra tu próximo desafío.</p></header>
         <div className="offers-filters">
-          <FormField label="Buscar cargo o ubicación">
+          <FormField label="Buscar cargo">
             <input
               type="search"
-              list="ofertas-sugerencias"
-              placeholder="Ej: Operario, Puerto Montt, Chiloé…"
+              list="ofertas-cargos"
+              placeholder="Ej: Operario, Jefe de Centro…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <datalist id="ofertas-sugerencias">
-              {suggestions.map((item) => <option key={item} value={item} />)}
+            <datalist id="ofertas-cargos">
+              {cargoSuggestions.map((item) => <option key={item} value={item} />)}
             </datalist>
+          </FormField>
+          <FormField label="Ubicación">
+            <select value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
+              <option value="">Todas las ubicaciones</option>
+              {locations.map((item) => <option key={item}>{item}</option>)}
+            </select>
           </FormField>
           <FormField label="Familia de cargo"><select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">Todas las familias</option>{families.map((item) => <option key={item}>{item}</option>)}</select></FormField>
         </div>
