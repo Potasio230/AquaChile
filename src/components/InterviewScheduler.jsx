@@ -28,7 +28,7 @@ export default function InterviewScheduler({ applicationId, calendar, candidateE
   }
 
   return (
-    <form className="evaluation-card" onSubmit={submit}>
+    <form className="evaluation-card interview-scheduler" onSubmit={submit}>
       <h2>Agendar entrevista</h2>
       <p>Una cita por postulación. Si vuelves a guardar, se reprograma la misma cita y se notifica al postulante. No se adjunta el CV ni la evaluación.</p>
       <p>La invitación se enviará a: <strong>{candidateEmail || 'Correo no disponible'}</strong>.</p>

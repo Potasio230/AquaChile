@@ -113,12 +113,12 @@ function EvaluacionPage() {
   return (
     <section className="internal-page evaluation-page">
       <div className="management-shell narrow-shell">
-        <Link className="back-link" to={isAdmin ? '/administracion' : '/gestion'}>← Volver a {isAdmin ? 'postulaciones' : 'la bandeja'}</Link>
+        <Link className="back-link" to={isAdmin ? '/administracion' : '/gestion'}>Volver a {isAdmin ? 'postulaciones' : 'la bandeja'}</Link>
         {status.type === 'error' && !application && <FormStatus status={status} />}
         {application && (
           <>
             <div className="management-heading compact-heading">
-              <div><span className="section-kicker">Ficha {application.codigo}</span><h1>{application.nombre_completo}</h1><p>{application.cargo} · {application.centro_trabajo}</p></div>
+              <div><h1>{application.nombre_completo}</h1><p>{application.cargo} · {application.centro_trabajo}</p></div>
             </div>
             <div className="detail-grid">
               <article className="candidate-card">
