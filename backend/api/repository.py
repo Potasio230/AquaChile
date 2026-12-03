@@ -1,5 +1,6 @@
 import os
 import re
+import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -128,6 +129,152 @@ class SQLiteRepository:
             pending = db.execute("SELECT COUNT(*) FROM postulacion WHERE estado IN ('POSTULADO', 'EN_REVISION', 'CITADO')").fetchone()[0]
             evaluated = db.execute("SELECT COUNT(*) FROM postulacion WHERE estado IN ('EVALUADO', 'APTO', 'NO_APTO')").fetchone()[0]
         return {"total": total, "pendientes": pending, "evaluados": evaluated}
+
+    def clear_applications(self):
+        with connect() as db:
+            db.execute("DELETE FROM auditoria")
+            db.execute("DELETE FROM postulacion")
+            db.commit()
+        return True
+
+    def seed_applications(self):
+        self.clear_applications()
+        candidates = [
+            {
+                "codigo": "AQ-20261105-C01",
+                "rut": "18.456.789-K",
+                "nombre_completo": "Carlos Mendoza Silva",
+                "email": "carlos.mendoza@correo.demo",
+                "telefono": "+56 9 8765 4321",
+                "cargo": "Operario de Centro de Cultivo",
+                "familia_cargo": "Operativo",
+                "centro_trabajo": "Centro Melinka 04",
+                "localidad": "Melinka",
+                "area": "Centro de cultivo",
+                "turno": "14x14",
+                "analista": "Benjamín Reclutador",
+                "correo_analista": "aquachileduoc@gmail.com",
+                "fecha_informe": "2026-11-15",
+                "observaciones": "Experiencia previa de 3 años en pontón marítimo y alimentación de salmones.",
+                "cv_nombre": "CV_Carlos_Mendoza_Operario.pdf",
+                "cv_ruta": str(BASE_DIR.parent / "cvs_ejemplo" / "CV_Carlos_Mendoza_Operario.pdf"),
+                "estado": "POSTULADO",
+                "resultado": None,
+                "nota_evaluacion": None,
+            },
+            {
+                "codigo": "AQ-20261105-C02",
+                "rut": "16.782.341-6",
+                "nombre_completo": "Camila Soto Navarrete",
+                "email": "camila.soto@correo.demo",
+                "telefono": "+56 9 7654 3210",
+                "cargo": "Jefe de Centro de Cultivo",
+                "familia_cargo": "Supervisión o jefatura",
+                "centro_trabajo": "Piscicultura Calbuco",
+                "localidad": "Calbuco",
+                "area": "Piscicultura",
+                "turno": "14x14",
+                "analista": "Benjamín Reclutador",
+                "correo_analista": "aquachileduoc@gmail.com",
+                "fecha_informe": "2026-11-18",
+                "observaciones": "Ingeniera en Acuicultura, 5 años liderando faenas de biomasa y estándares sanitarios.",
+                "cv_nombre": "CV_Camila_Soto_Jefa_Centro.pdf",
+                "cv_ruta": str(BASE_DIR.parent / "cvs_ejemplo" / "CV_Camila_Soto_Jefa_Centro.pdf"),
+                "estado": "EN_REVISION",
+                "resultado": None,
+                "nota_evaluacion": "Entrevista preliminar positiva; antecedentes verificados con jefatura anterior.",
+            },
+            {
+                "codigo": "AQ-20261105-C03",
+                "rut": "15.321.654-8",
+                "nombre_completo": "Diego Valenzuela Castro",
+                "email": "diego.valenzuela@correo.demo",
+                "telefono": "+56 9 6543 2109",
+                "cargo": "Técnico de Mantenimiento",
+                "familia_cargo": "Técnico",
+                "centro_trabajo": "Planta Quellón",
+                "localidad": "Quellón",
+                "area": "Planta de proceso",
+                "turno": "5x2",
+                "analista": "Benjamín Reclutador",
+                "correo_analista": "aquachileduoc@gmail.com",
+                "fecha_informe": "2026-11-10",
+                "observaciones": "Técnico electromecánico con certificación de soldadura y motores marinos.",
+                "cv_nombre": "CV_Diego_Valenzuela_Mantenimiento.pdf",
+                "cv_ruta": str(BASE_DIR.parent / "cvs_ejemplo" / "CV_Diego_Valenzuela_Mantenimiento.pdf"),
+                "estado": "APTO",
+                "resultado": "APTO",
+                "nota_evaluacion": "Perfil psicolaboral altamente recomendado para turnos de alta exigencia operacional.",
+            },
+            {
+                "codigo": "AQ-20261105-C04",
+                "rut": "19.876.543-2",
+                "nombre_completo": "Valentina Ríos Morales",
+                "email": "valentina.rios@correo.demo",
+                "telefono": "+56 9 5432 1098",
+                "cargo": "Asistente de Biomasa",
+                "familia_cargo": "Técnico",
+                "centro_trabajo": "Centro Chiloé Sur",
+                "localidad": "Castro",
+                "area": "Centro de cultivo",
+                "turno": "14x14",
+                "analista": "Benjamín Reclutador",
+                "correo_analista": "aquachileduoc@gmail.com",
+                "fecha_informe": "2026-11-12",
+                "observaciones": "Bióloga Marina con manejo de muestreo de peso y fotoperíodo.",
+                "cv_nombre": "CV_Valentina_Rios.pdf",
+                "cv_ruta": str(BASE_DIR.parent / "cvs_ejemplo" / "CV_Camila_Soto_Jefa_Centro.pdf"),
+                "estado": "EVALUADO",
+                "resultado": "RESERVA",
+                "nota_evaluacion": "Excelente perfil técnico. Queda en lista de reserva para rotación de diciembre.",
+            },
+        ]
+        with connect() as db:
+            for c in candidates:
+                cursor = db.execute(
+                    """
+                    INSERT INTO postulacion (
+                        codigo, rut, nombre_completo, email, telefono, cargo, familia_cargo,
+                        centro_trabajo, localidad, area, turno, analista, correo_analista,
+                        fecha_informe, observaciones, cv_nombre, cv_ruta, estado, resultado, nota_evaluacion
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        c["codigo"], c["rut"], c["nombre_completo"], c["email"], c["telefono"],
+                        c["cargo"], c["familia_cargo"], c["centro_trabajo"], c["localidad"],
+                        c["area"], c["turno"], c["analista"], c["correo_analista"], c["fecha_informe"],
+                        c["observaciones"], c["cv_nombre"], c["cv_ruta"], c["estado"], c["resultado"], c["nota_evaluacion"],
+                    ),
+                )
+                db.execute(
+                    "INSERT INTO auditoria (id_postulacion, estado_nuevo, usuario) VALUES (?, ?, 'SIMULACION_DEMO')",
+                    (cursor.lastrowid, c["estado"]),
+                )
+            db.commit()
+        return True
+
+    def simulate_one(self):
+        code = f"AQ-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(2).upper()}"
+        record = {
+            "codigo": code,
+            "rut": "17.654.321-5",
+            "nombre_completo": "Rodrigo Lagos Pineda",
+            "email": "rodrigo.lagos@correo.demo",
+            "telefono": "+56 9 9123 4567",
+            "cargo": "Operario de Centro de Cultivo",
+            "familia_cargo": "Operativo",
+            "centro_trabajo": "Centro Melinka 04",
+            "localidad": "Melinka",
+            "area": "Centro de cultivo",
+            "turno": "14x14",
+            "analista": "Benjamín Reclutador",
+            "correo_analista": "aquachileduoc@gmail.com",
+            "fecha_informe": "2026-11-20",
+            "observaciones": "Postulación recibida en tiempo real durante la simulación de evaluación.",
+            "cv_nombre": "CV_Rodrigo_Lagos.pdf",
+            "cv_referencia": str(BASE_DIR.parent / "cvs_ejemplo" / "CV_Carlos_Mendoza_Operario.pdf"),
+        }
+        return self.create_application(record)
 
     def get_cv(self, application_id):
         record = self.get_application(application_id)

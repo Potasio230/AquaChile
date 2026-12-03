@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { api } from '../services/api'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
+import AiCopilotPanel from '../components/AiCopilotPanel'
 import { evaluationStates } from '../data/evaluationOptions'
 
 function EvaluacionPage() {
@@ -90,6 +91,21 @@ function EvaluacionPage() {
                 <button className="submit-button" disabled={status.type === 'loading'}>{status.type === 'loading' ? 'Guardando…' : 'Guardar evaluación'}</button>
               </form>
             </div>
+            <AiCopilotPanel
+              application={application}
+              onApplyDraft={(draft) => {
+                setForm((prev) => ({
+                  ...prev,
+                  estado: draft.estado || prev.estado,
+                  resultado: draft.resultado || prev.resultado,
+                  nota_evaluacion: draft.nota_evaluacion || prev.nota_evaluacion,
+                }))
+                setStatus({
+                  type: 'success',
+                  message: 'Borrador IA cargado en el formulario. Revísalo y pulsa "Guardar evaluación" para confirmar.',
+                })
+              }}
+            />
           </>
         )}
       </div>

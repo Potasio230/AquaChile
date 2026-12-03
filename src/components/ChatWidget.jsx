@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { llm } from '../services/llm'
 import salmonCerrado from '../../assets/salmon_cerrado.png'
 import salmonAbierto from '../../assets/salmon_abierto.png'
 
@@ -16,8 +17,8 @@ const PREGUNTAS_FRECUENTES = [
     respuesta: 'Es una entrevista técnica y por competencias focalizada en adaptabilidad al aislamiento geográfico, trabajo en equipo en pontón, comunicación asertiva y apego estricto a las normas de seguridad y bioseguridad de AquaChile.'
   },
   {
-    titulo: '¿Cómo hago seguimiento a mi postulación?',
-    respuesta: 'Al completar el formulario web recibirás un código de solicitud y un correo de confirmación oficial. El analista a cargo revisará tus antecedentes y te contactará por teléfono o correo para coordinar la entrevista.'
+    titulo: '¿Cómo sabré si avanza mi postulación?',
+    respuesta: 'Al completar el formulario web recibirás un correo de confirmación. Cada vez que tu postulación avance de etapa (Revisión, Citación a entrevista o Resultado final), te notificaremos automáticamente por correo electrónico.'
   }
 ]
 
@@ -30,6 +31,7 @@ export default function ChatWidget() {
     }
   ])
   const [inputText, setInputText] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
   const [isTalking, setIsTalking] = useState(false)
   const [mouthOpen, setMouthOpen] = useState(false)
 
@@ -42,7 +44,7 @@ export default function ChatWidget() {
 
   useEffect(() => {
     scrollToBottom()
-  }, [messages, isTalking])
+  }, [messages, isTalking, isLoading])
 
   // Animación de hablar (alternar entre boca abierta y cerrada)
   useEffect(() => {
@@ -79,8 +81,10 @@ export default function ChatWidget() {
     }, 18) // velocidad natural de tipeo
   }
 
+  const isBusy = isTalking || isLoading
+
   const handleSelectFAQ = (faq) => {
-    if (isTalking) return
+    if (isBusy) return
     const userMsg = { sender: 'user', text: faq.titulo }
     setMessages((prev) => [...prev, userMsg])
     setTimeout(() => {
@@ -90,30 +94,25 @@ export default function ChatWidget() {
 
   const handleSendMessage = async (e) => {
     e.preventDefault()
-    if (!inputText.trim() || isTalking) return
+    if (!inputText.trim() || isBusy) return
 
     const userText = inputText.trim()
+    const historialPrevio = messages.slice(-8)
     setInputText('')
     setMessages((prev) => [...prev, { sender: 'user', text: userText }])
+    setIsLoading(true)
 
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/chat/consulta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mensaje: userText })
-      })
-      if (res.ok) {
-        const data = await res.json()
-        escribirRespuestaBot(data.respuesta)
-        return
-      }
-      throw new Error('API desconectada')
+      const data = await llm.chatSalmon(userText, historialPrevio)
+      setIsLoading(false)
+      escribirRespuestaBot(data.respuesta)
     } catch {
+      setIsLoading(false)
       setTimeout(() => {
         escribirRespuestaBot(
-          `Gracias por tu consulta sobre "${userText}". Si tu duda refiere a requerimientos de ingreso, turnos 14x14 en pontón o certificaciones, puedes pulsar una de las preguntas frecuentes sugeridas o completar el formulario de postulación para que el analista revise tu ficha directamente.`
+          `Gracias por tu consulta sobre "${userText}". En este momento el asistente IA está sin conexión, pero puedes pulsar una de las preguntas frecuentes o completar el formulario de postulación para que el equipo revise tu ficha.`
         )
-      }, 350)
+      }, 250)
     }
   }
 
@@ -132,7 +131,7 @@ export default function ChatWidget() {
               </div>
               <div>
                 <strong>Asistente Salmón</strong>
-                <small>{isTalking ? 'Hablando…' : 'En línea · Orientación AquaChile'}</small>
+                <small>{isLoading ? 'Pensando…' : isTalking ? 'Hablando…' : 'En línea · Orientación AquaChile'}</small>
               </div>
             </div>
             <button className="chat-close-btn" onClick={() => setIsOpen(false)} aria-label="Cerrar chat">✕</button>
@@ -166,7 +165,7 @@ export default function ChatWidget() {
                   key={idx}
                   type="button"
                   className="chat-chip-btn"
-                  disabled={isTalking}
+                  disabled={isBusy}
                   onClick={() => handleSelectFAQ(faq)}
                 >
                   {faq.titulo}
@@ -181,12 +180,13 @@ export default function ChatWidget() {
           <form onSubmit={handleSendMessage} className="chat-input-form">
             <input
               type="text"
-              placeholder={isTalking ? 'El asistente está respondiendo…' : 'Escribe tu consulta aquí...'}
+              maxLength={500}
+              placeholder={isLoading ? 'Consultando a Gemini…' : isTalking ? 'El asistente está respondiendo…' : 'Escribe tu consulta aquí...'}
               value={inputText}
-              disabled={isTalking}
+              disabled={isBusy}
               onChange={(e) => setInputText(e.target.value)}
             />
-            <button type="submit" className="chat-send-btn" disabled={!inputText.trim() || isTalking}>
+            <button type="submit" className="chat-send-btn" disabled={!inputText.trim() || isBusy}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13"></line>
                 <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
