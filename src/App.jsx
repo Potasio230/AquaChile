@@ -9,6 +9,9 @@ import GestionPage from './pages/GestionPage'
 import EvaluacionPage from './pages/EvaluacionPage'
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminDashboardPage from './pages/AdminDashboardPage'
+import OfertasPage from './pages/OfertasPage'
+import OfertaPage from './pages/OfertaPage'
+import AdminOfertasPage from './pages/AdminOfertasPage'
 
 function App() {
   return (
@@ -17,6 +20,9 @@ function App() {
         <Route element={<PublicLayout />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/postulacion" element={<PostulacionPage />} />
+          <Route path="/ofertas" element={<OfertasPage />} />
+          <Route path="/ofertas/:id" element={<OfertaPage />} />
+          <Route path="/ofertas/:id/postular" element={<OfertaPage apply />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route element={<InternalLayout />}>
@@ -24,6 +30,7 @@ function App() {
           <Route path="/administracion/acceso" element={<LoginPage />} />
           <Route element={<ProtectedRoute allowedRoles={['ADMIN']} loginPath="/acceso-interno" />}>
             <Route path="/administracion" element={<AdminDashboardPage />} />
+            <Route path="/administracion/ofertas" element={<AdminOfertasPage />} />
           </Route>
           <Route element={<ProtectedRoute allowedRoles={['ANALISTA', 'PSICOLOGO']} />}>
             <Route path="/gestion" element={<GestionPage />} />

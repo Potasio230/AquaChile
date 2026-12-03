@@ -12,9 +12,10 @@ from .database import BASE_DIR, connect, init_database
 from .demo_users import DEMO_USERS, LEGACY_DEMO_EMAILS
 from .security import hash_password, is_password_hash, verify_password
 from .workflow import transition_error
+from .offers import SQLiteOffers, MongoOffers
 
 
-class SQLiteRepository:
+class SQLiteRepository(SQLiteOffers):
     name = "sqlite-local"
 
     def initialize(self):
@@ -55,8 +56,8 @@ class SQLiteRepository:
                 INSERT INTO postulacion (
                     codigo, rut, nombre_completo, email, telefono, cargo, familia_cargo,
                     centro_trabajo, localidad, area, turno, analista, correo_analista,
-                    fecha_informe, observaciones, cv_nombre, cv_ruta
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    fecha_informe, observaciones, cv_nombre, cv_ruta, oferta_id, oferta_snapshot
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     record["codigo"], record["rut"], record["nombre_completo"], record["email"],
@@ -64,6 +65,7 @@ class SQLiteRepository:
                     record["centro_trabajo"], record["localidad"], record["area"], record["turno"],
                     record["analista"], record["correo_analista"], record["fecha_informe"],
                     record["observaciones"], record["cv_nombre"], json.dumps(record["cv_referencia"]) if isinstance(record["cv_referencia"], dict) else record["cv_referencia"],
+                    record.get('oferta_id'), json.dumps(record['oferta_snapshot']) if record.get('oferta_snapshot') else None,
                 ),
             )
             application_id = cursor.lastrowid
@@ -97,7 +99,7 @@ class SQLiteRepository:
                 """
                 SELECT id_postulacion AS id, codigo, nombre_completo, rut, email, telefono,
                        cargo, centro_trabajo, localidad, turno, estado, resultado,
-                       fecha_informe, fecha_registro
+                       fecha_informe, fecha_registro, oferta_id
                 FROM postulacion ORDER BY id_postulacion DESC
                 """
             ).fetchall()
@@ -114,6 +116,8 @@ class SQLiteRepository:
         if not row:
             return None
         result = dict(row)
+        if result.get('oferta_snapshot'):
+            result['oferta_snapshot'] = json.loads(result['oferta_snapshot'])
         if (result.get('cv_ruta') or '').startswith('{'):
             result['cv_drive'] = json.loads(result['cv_ruta'])
         if calendar:
@@ -169,7 +173,7 @@ class SQLiteRepository:
         return record["cv_nombre"], "application/octet-stream", path.read_bytes()
 
 
-class MongoRepository:
+class MongoRepository(MongoOffers):
     name = "mongodb"
 
     def __init__(self, uri, database_name):

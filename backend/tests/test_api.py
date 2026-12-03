@@ -198,7 +198,7 @@ class ApiAuthAndWorkflowTests(unittest.TestCase):
         self.assertEqual(missing.exception.status_code, 404)
 
     def test_crea_solicitud_publica_y_rechaza_cv_invalido_o_demasiado_grande(self):
-        cv = UploadFile(filename="cv.pdf", file=BytesIO(b"pdf"), headers=Headers({"content-type": "application/pdf"}))
+        cv = UploadFile(filename="cv.pdf", file=BytesIO(b"%PDF-1.4\nfixture"), headers=Headers({"content-type": "application/pdf"}))
         with patch.object(api, "send_application_notifications", return_value={"estado": "enviado"}):
             result = api.create_application(
                 nombre="Alicia", rut="18.456.789-K", email="a@example.test", telefono="+56912345678",
@@ -253,7 +253,7 @@ class ApiAuthAndWorkflowTests(unittest.TestCase):
             "fecha_informe": "2026-12-10", "observaciones": "",
         }
         with patch.object(api, "send_application_notifications", return_value={"estado": "enviado"}):
-            accepted = self.client.post("/api/postulaciones", data=fields, files={"cv": ("cv.pdf", b"pdf", "application/pdf")})
+            accepted = self.client.post("/api/postulaciones", data=fields, files={"cv": ("cv.pdf", b"%PDF-1.4\nfixture", "application/pdf")})
             rejected = self.client.post("/api/postulaciones", data=fields, files={"cv": ("cv.exe", b"exe", "application/octet-stream")})
         self.assertEqual(accepted.status_code, 201)
         self.assertEqual(accepted.json()["notificacion_email"], "enviado")

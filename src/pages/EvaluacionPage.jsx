@@ -124,6 +124,7 @@ function EvaluacionPage() {
               <article className="candidate-card">
                 <h2>Antecedentes del candidato</h2>
                 <dl>
+                  <div><dt>Oferta de origen</dt><dd>{application.oferta_snapshot ? <>{application.oferta_snapshot.cargo}<br />{application.oferta_snapshot.ubicacion} · {application.oferta_snapshot.modalidad}<br />{application.oferta_snapshot.sueldo}<small>Referencia: {application.oferta_id}</small></> : 'Solicitud sin oferta asociada'}</dd></div>
                   <div><dt>RUT</dt><dd>{application.rut}</dd></div>
                   <div><dt>Contacto</dt><dd>{application.email}<br />{application.telefono || 'Sin teléfono'}</dd></div>
                   <div><dt>Localidad y turno</dt><dd>{application.localidad} · {application.turno}</dd></div>

@@ -85,8 +85,18 @@ def init_database():
                 id_postulacion INTEGER PRIMARY KEY REFERENCES postulacion(id_postulacion),
                 datos TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS oferta (
+                id TEXT PRIMARY KEY,
+                datos TEXT NOT NULL,
+                publicada INTEGER NOT NULL DEFAULT 0
+            );
             """
         )
+        columns = {row['name'] for row in db.execute('PRAGMA table_info(postulacion)')}
+        if 'oferta_id' not in columns:
+            db.execute('ALTER TABLE postulacion ADD COLUMN oferta_id TEXT REFERENCES oferta(id)')
+        if 'oferta_snapshot' not in columns:
+            db.execute('ALTER TABLE postulacion ADD COLUMN oferta_snapshot TEXT')
         for user in DEMO_USERS:
             db.execute(
                 """

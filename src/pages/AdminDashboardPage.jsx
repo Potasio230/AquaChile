@@ -3,6 +3,7 @@ import { api } from '../services/api'
 import SummaryCard from '../components/SummaryCard'
 import FormStatus from '../components/FormStatus'
 import ApplicationTable from '../components/ApplicationTable'
+import { Link } from 'react-router-dom'
 
 function AdminDashboardPage() {
   const [summary, setSummary] = useState({ total: 0, pendientes: 0, evaluados: 0 })
@@ -36,6 +37,7 @@ function AdminDashboardPage() {
             <span className="section-kicker">Administración</span>
             <h1>Panel de control</h1>
             <p>Resumen general de las postulaciones y actividad registrada.</p>
+            <Link className="primary-button" to="/administracion/ofertas">Gestionar ofertas laborales</Link>
           </div>
         </div>
         <FormStatus status={status} />

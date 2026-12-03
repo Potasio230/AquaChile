@@ -91,24 +91,24 @@ class GoogleAPITests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.old_db = database.DB_PATH
         database.DB_PATH = Path(self.temp.name) / 'test.db'
-        self.env = patch.dict(os.environ, {'AQUACHILE_DB_MODE': 'sqlite', 'CV_STORAGE': 'drive'})
+        self.env = patch.dict(os.environ, {'AQUACHILE_DB_MODE': 'sqlite', 'CV_STORAGE': 'drive', 'JWT_SECRET_KEY': 'google-tests-secret-with-at-least-32-bytes'})
         self.env.start()
         self.api = importlib.import_module('backend.api.app')
         self.repo_patch = patch.object(self.api, 'repository', SQLiteRepository())
         self.repo_patch.start()
         self.api.repository.initialize()
-        self.api.TOKENS['test-admin'] = {'email': 'admin@example.test', 'rol': 'ADMIN'}
-        self.api.TOKENS['test-public'] = {'email': 'candidate@example.test', 'rol': 'POSTULANTE'}
+        def headers(role):
+            token = self.api.create_access_token({'email': 'test@example.test', 'nombre': 'Prueba', 'rol': role}, os.environ['JWT_SECRET_KEY'])
+            return {'Authorization': 'Bearer ' + token}
+        self.analyst_headers = headers('ANALISTA')
         self.client = TestClient(self.api.app)
-        self.headers = {'Authorization': 'Bearer test-admin'}
+        self.headers = headers('PSICOLOGO')
         self.data = dict(nombre='Candidato ficticio', rut='11.111.111-1', email='test@example.test',
                          cargo='Operario', familia_cargo='Operaciones', centro_trabajo='Prueba',
                          localidad='Los Lagos', area='Prueba', turno='Dia', analista='Prueba',
                          correo_analista='analista@example.test', fecha_informe='2026-11-24')
 
     def tearDown(self):
-        self.api.TOKENS.pop('test-admin', None)
-        self.api.TOKENS.pop('test-public', None)
         self.client.close()
         self.repo_patch.stop()
         self.env.stop()
@@ -126,7 +126,7 @@ class GoogleAPITests(unittest.TestCase):
         ident = self.create_record()
         url = f'/api/postulaciones/{ident}'
         self.assertEqual(self.client.get(url).status_code, 401)
-        self.assertEqual(self.client.get(url, headers={'Authorization': 'Bearer test-public'}).status_code, 403)
+        self.assertEqual(self.client.get(url, headers={'Authorization': 'Bearer invalid-token'}).status_code, 401)
         record = self.client.get(url, headers=self.headers).json()
         self.assertEqual(record['cv_drive']['file_id'], 'file')
         with patch.object(google, 'download_cv', return_value=b'original'):
@@ -151,7 +151,7 @@ class GoogleAPITests(unittest.TestCase):
 
     def test_calendar_requires_internal_permission_and_existing_application(self):
         body = {'inicio': (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()}
-        for headers, expected in [({}, 401), ({'Authorization': 'Bearer test-public'}, 403), (self.headers, 404)]:
+        for headers, expected in [({}, 401), (self.analyst_headers, 403), (self.headers, 404)]:
             self.assertEqual(self.client.post('/api/postulaciones/999/entrevista', headers=headers, json=body).status_code, expected)
 
 if __name__ == '__main__':

@@ -1,0 +1,31 @@
+.offers-page { padding: 130px 24px 72px; min-height: 80vh; background: #f1f5f9; }
+.offers-shell { max-width: 1150px; margin: auto; }
+.offers-heading { margin: 24px 0 32px; }
+.offers-heading h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 12px 0; color: var(--navy); }
+.offers-heading p { color: var(--muted); font-size: 1.1rem; }
+.offers-filters { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 24px; }
+.offers-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.offer-card { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 28px; box-shadow: 0 8px 24px #00336608; color: var(--navy); }
+.offer-card h2 { font-size: 1.5rem; margin: 8px 0 16px; }
+.offer-card p { line-height: 1.6; }
+.offer-excerpt { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.offers-detail { max-width: 900px; }
+.offer-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; margin: 0 0 28px; }
+.offer-facts dt { color: var(--muted); font-size: .9rem; }
+.offer-facts dd { margin: 4px 0 0; font-weight: bold; overflow-wrap: anywhere; }
+.offer-description { border-top: 1px solid var(--line); padding: 18px 0; }
+.offer-description p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.offer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
+.offer-application fieldset, .offer-editor fieldset { border: 0; padding: 0; margin: 20px 0; min-width: 0; }
+.offer-list { margin-bottom: 30px; }
+.admin-offer-row { border-top: 1px solid var(--line); padding: 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.admin-offer-row h3, .admin-offer-row p { margin: 4px 0; }
+.admin-offer-row .offer-actions { margin: 0; }
+.offer-editor { scroll-margin-top: 100px; }
+.offer-card button:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 700px) {
+  .offers-grid, .offers-filters, .offer-facts { grid-template-columns: 1fr; }
+  .offers-page { padding: 110px 16px 48px; }
+  .offer-card { padding: 22px; }
+  .admin-offer-row { align-items: flex-start; flex-direction: column; }
+}

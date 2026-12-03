@@ -60,6 +60,7 @@ function Navbar({ variant = 'public' }) {
         {isInternal ? (
           <>
             {!isLogin && isAdmin && <NavLink to="/administracion">Panel administrativo</NavLink>}
+            {!isLogin && isAdmin && <NavLink to="/administracion/ofertas">Gestionar ofertas</NavLink>}
             <Link to="/">Volver al portal</Link>
           </>
         ) : (
@@ -67,6 +68,7 @@ function Navbar({ variant = 'public' }) {
             <NavLink to="/" end>Inicio</NavLink>
             {isHome ? <a href="#proceso">¿Cómo funciona?</a> : <Link to="/#proceso">¿Cómo funciona?</Link>}
             <NavLink to="/postulacion">Nueva evaluación</NavLink>
+            <NavLink to="/ofertas">Ofertas laborales</NavLink>
             <Link to="/acceso-interno">Acceso interno</Link>
           </>
         )}

@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 from io import BytesIO
 from zipfile import ZipFile, BadZipFile
+from typing import Annotated
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
@@ -17,6 +18,7 @@ from .email_service import send_application_notifications, send_test_notificatio
 from . import google_services
 from .security import create_access_token, decode_access_token, JWT_LIFETIME_SECONDS
 from .workflow import transition_error
+from .offers import OfferRequest, PublicationRequest, public_offer
 
 
 load_dotenv(Path(__file__).resolve().parents[2] / ".env")
@@ -125,7 +127,19 @@ def create_application(
     fecha_informe: str = Form(...),
     observaciones: str = Form(""),
     cv: UploadFile = File(...),
+    oferta_id: Annotated[str, Form()] = '',
 ):
+    offer = None
+    if oferta_id:
+        offer = repository.get_offer(oferta_id)
+        if not offer or not offer.get('publicada'):
+            raise HTTPException(409, 'Esta oferta ya no está disponible para postular.')
+        cargo = offer['cargo']
+        familia_cargo = offer['familia_cargo']
+        centro_trabajo = offer['centro_trabajo']
+        localidad = offer['ubicacion']
+        area = offer['area']
+        turno = offer['turno']
     extension = Path(cv.filename or "").suffix.lower()
     if extension not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail="El CV debe estar en formato PDF o Word")
@@ -173,6 +187,8 @@ def create_application(
         "cv_nombre": filename,
         "cv_referencia": cv_reference,
     }
+    if offer:
+        record.update({'oferta_id': oferta_id, 'oferta_snapshot': public_offer(offer)})
     try:
         application_id = repository.create_application(record)
     except Exception:
@@ -292,4 +308,51 @@ def schedule_interview(application_id: str, payload: CitaRequest, authorization:
     except Exception:
         raise HTTPException(503, 'Google guardó la cita pero no se confirmó en la base. Reintenta con la misma fecha; no se duplicará el evento.') from None
     return {'mensaje': 'Entrevista guardada en Google Calendar', 'calendar': event}
+
+
+@app.get('/api/ofertas', tags=['Ofertas'])
+def public_offers(q: str = '', familia: str = ''):
+    offers = repository.list_offers(published_only=True)
+    query = q.strip().casefold()
+    return [public_offer(item) for item in offers
+            if (not familia or item['familia_cargo'] == familia)
+            and (not query or query in ' '.join(str(item.get(key, '')) for key in ('cargo', 'ubicacion', 'descripcion')).casefold())]
+
+
+@app.get('/api/ofertas/{offer_id}', tags=['Ofertas'])
+def public_offer_detail(offer_id: str):
+    offer = repository.get_offer(offer_id)
+    if not offer or not offer['publicada']:
+        raise HTTPException(404, 'Oferta no disponible')
+    return public_offer(offer)
+
+
+@app.get('/api/admin/ofertas', tags=['Ofertas'])
+def admin_offers(authorization: str | None = Header(default=None)):
+    require_user(authorization, {'ADMIN'})
+    return repository.list_offers()
+
+
+@app.post('/api/admin/ofertas', status_code=201, tags=['Ofertas'])
+def create_offer(payload: OfferRequest, authorization: str | None = Header(default=None)):
+    user = require_user(authorization, {'ADMIN'})
+    return repository.create_offer(payload.model_dump(), user['email'])
+
+
+@app.put('/api/admin/ofertas/{offer_id}', tags=['Ofertas'])
+def edit_offer(offer_id: str, payload: OfferRequest, authorization: str | None = Header(default=None)):
+    require_user(authorization, {'ADMIN'})
+    offer = repository.update_offer(offer_id, payload.model_dump())
+    if not offer:
+        raise HTTPException(404, 'Oferta no encontrada')
+    return offer
+
+
+@app.patch('/api/admin/ofertas/{offer_id}/publicacion', tags=['Ofertas'])
+def publish_offer(offer_id: str, payload: PublicationRequest, authorization: str | None = Header(default=None)):
+    require_user(authorization, {'ADMIN'})
+    offer = repository.update_offer(offer_id, payload.model_dump())
+    if not offer:
+        raise HTTPException(404, 'Oferta no encontrada')
+    return offer
 

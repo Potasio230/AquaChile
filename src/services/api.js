@@ -14,7 +14,10 @@ export async function request(path, options = {}) {
     },
   })
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.detail || 'No fue posible completar la operación')
+  if (!response.ok) {
+    const detail = Array.isArray(data.detail) ? data.detail.map((item) => `${item.loc?.at(-1) || 'Campo'}: ${item.msg}`).join('. ') : data.detail
+    throw new Error(detail || 'No fue posible completar la operación')
+  }
   return data
 }
 
