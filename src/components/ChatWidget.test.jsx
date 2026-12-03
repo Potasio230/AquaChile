@@ -40,12 +40,10 @@ describe('ChatWidget', () => {
     fireEvent.change(input, { target: { value: '¿Qué turnos tienen?' } })
     await act(async () => {
       fireEvent.submit(input.closest('form'))
-      await Promise.resolve()
-      await Promise.resolve()
-      vi.advanceTimersByTime(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
     })
 
-    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:8000/api/chat/consulta', expect.objectContaining({ method: 'POST' }))
+    expect(fetchMock).toHaveBeenCalledWith('/api/ia/chat', expect.objectContaining({ method: 'POST' }))
     expect(screen.getByText('Respuesta del asistente')).toBeVisible()
   })
 
