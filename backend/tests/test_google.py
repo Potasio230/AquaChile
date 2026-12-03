@@ -37,24 +37,34 @@ class GoogleServiceTests(unittest.TestCase):
 
     def test_calendar_create_and_retry_use_same_event(self):
         start = datetime.now(timezone.utc) + timedelta(days=2)
-        record = {'codigo': 'AQ-TEST'}
+        record = {'codigo': 'AQ-TEST', 'email': 'candidate@example.test'}
         with patch.object(google, 'google_request', side_effect=[missing(), {'id': 'created'}]) as call:
             google.calendar_event(record, start, 60)
         created_body = call.call_args.args[2]
-        self.assertNotIn('attendees', created_body)
+        self.assertEqual(created_body['attendees'], [{'email': 'candidate@example.test'}])
+        self.assertIn('sendUpdates=all', call.call_args.args[0])
+        self.assertNotIn('attachments', created_body)
         self.assertEqual(created_body['visibility'], 'private')
         self.assertEqual(created_body['start']['timeZone'], 'America/Santiago')
         with patch.object(google, 'google_request', side_effect=[{'id': 'existing'}, {'id': 'existing'}]) as retry:
             google.calendar_event(record, start, 60)
         self.assertIn(created_body['id'], retry.call_args.args[0])
         self.assertEqual(retry.call_args.args[1], 'PATCH')
+        self.assertIn('sendUpdates=all', retry.call_args.args[0])
+
+    def test_calendar_rejects_missing_recipient_without_contacting_google(self):
+        with patch.object(google, 'google_request') as call:
+            with self.assertRaises(HTTPException) as error:
+                google.calendar_event({'codigo': 'AQ-TEST'}, datetime.now(timezone.utc)+timedelta(days=1), 60)
+        self.assertEqual(error.exception.status_code, 422)
+        call.assert_not_called()
 
     def test_calendar_rejects_naive_past_and_invalid_duration(self):
         for start, duration in [(datetime.now(), 60), (datetime.now(timezone.utc)-timedelta(days=1), 60),
                                 (datetime.now(timezone.utc)+timedelta(days=1), 0)]:
             with self.subTest(start=start, duration=duration), patch.object(google, 'google_request') as call:
                 with self.assertRaises(HTTPException):
-                    google.calendar_event({'codigo': 'AQ-TEST'}, start, duration)
+                    google.calendar_event({'codigo': 'AQ-TEST', 'email': 'candidate@example.test'}, start, duration)
                 call.assert_not_called()
 
     def test_missing_credentials_gives_actionable_error(self):

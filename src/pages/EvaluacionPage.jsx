@@ -93,7 +93,7 @@ function EvaluacionPage() {
                 <button className="submit-button" disabled={status.type === 'loading'}>{status.type === 'loading' ? 'Guardando…' : 'Guardar evaluación'}</button>
               </form>
             </div>
-            <InterviewScheduler key={id} applicationId={id} calendar={application.calendar} />
+            <InterviewScheduler key={id} applicationId={id} calendar={application.calendar} candidateEmail={application.email} />
           </>
         )}
       </div>

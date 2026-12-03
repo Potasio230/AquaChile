@@ -7,4 +7,5 @@ python-dotenv==1.2.1
 google-auth>=2.40,<3
 google-auth-oauthlib>=1.2,<2
 requests>=2.32,<3
+tzdata>=2025.2
 

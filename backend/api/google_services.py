@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -93,6 +94,9 @@ def download_cv(reference):
 
 
 def calendar_event(record, start, duration):
+    email = str(record.get('email', '')).strip()
+    if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
+        raise HTTPException(422, 'La postulación necesita un correo válido para enviar la invitación.')
     if start.tzinfo is None:
         raise HTTPException(422, 'La fecha debe incluir zona horaria.')
     if not 15 <= duration <= 180 or start <= datetime.now(timezone.utc):
@@ -108,6 +112,7 @@ def calendar_event(record, start, duration):
     event = {'summary': f'Entrevista AquaChile - {record["codigo"]}',
              'description': 'Entrevista del proyecto académico. No incluye CV ni evaluación psicolaboral.',
              'visibility': 'private',
+             'attendees': [{'email': email}],
              'start': {'dateTime': start.isoformat(), 'timeZone': 'America/Santiago'},
              'end': {'dateTime': end.isoformat(), 'timeZone': 'America/Santiago'}}
     try:
@@ -116,12 +121,12 @@ def calendar_event(record, start, duration):
         if getattr(error, 'google_status', None) != 404:
             raise
         try:
-            created = google_request(f'{url}?sendUpdates=none', 'POST', {**event, 'id': event_id})
+            created = google_request(f'{url}?sendUpdates=all', 'POST', {**event, 'id': event_id})
         except HTTPException as conflict:
             if getattr(conflict, 'google_status', None) != 409:
                 raise
-            created = google_request(f'{url}/{event_id}?sendUpdates=none', 'PATCH', event)
+            created = google_request(f'{url}/{event_id}?sendUpdates=all', 'PATCH', event)
     else:
-        created = google_request(f'{url}/{event_id}?sendUpdates=none', 'PATCH', event)
-    return {'event_id': created['id'], 'calendar_id': calendar_id,
+        created = google_request(f'{url}/{event_id}?sendUpdates=all', 'PATCH', event)
+    return {'event_id': created['id'], 'calendar_id': calendar_id, 'invitado': email,
             'inicio': start.isoformat(), 'fin': end.isoformat(), 'time_zone': 'America/Santiago'}

@@ -53,6 +53,15 @@ class CitaRequest(BaseModel):
     duracion_minutos: int = Field(default=60, ge=15, le=180)
 
 
+class AnalistaRequest(BaseModel):
+    familia_cargo: str
+    area: str
+    turno: str
+    fecha_informe: str
+    analista: str
+    correo_analista: str
+
+
 def require_user(authorization: str | None):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Debes iniciar sesión")
@@ -97,8 +106,8 @@ def create_application(
     localidad: str = Form(...),
     area: str = Form(...),
     turno: str = Form(...),
-    analista: str = Form(...),
-    correo_analista: str = Form(...),
+    analista: str = Form(""),
+    correo_analista: str = Form(""),
     fecha_informe: str = Form(...),
     observaciones: str = Form(""),
     cv: UploadFile = File(...),
@@ -126,7 +135,7 @@ def create_application(
     filename = Path(cv.filename.replace('\\', '/')).name
     filename = ''.join(c for c in filename if ord(c) >= 32)[:180]
     code = f"AQ-{datetime.now(timezone.utc):%Y%m%d}-{secrets.token_hex(8).upper()}"
-    storage = os.getenv('CV_STORAGE', 'drive').lower()
+    storage = os.getenv('CV_STORAGE', 'legacy').lower()
     if storage not in {'drive', 'legacy'}:
         raise HTTPException(503, 'CV_STORAGE debe ser drive o legacy')
     cv_reference = (google_services.upload_cv(code, nombre.strip(), filename, mime, content)
@@ -161,6 +170,22 @@ def create_application(
         "codigo": code,
         "mensaje": "Postulación registrada correctamente",
         "notificacion_email": email_status["estado"],
+    }
+
+
+@app.post("/api/analistas", status_code=201)
+def create_analyst_request(payload: AnalistaRequest):
+    request_id = repository.create_analyst_request({
+        "familia_cargo": payload.familia_cargo.strip(),
+        "area": payload.area.strip(),
+        "turno": payload.turno.strip(),
+        "fecha_informe": payload.fecha_informe.strip(),
+        "analista": payload.analista.strip(),
+        "correo_analista": payload.correo_analista.strip(),
+    })
+    return {
+        "id": request_id,
+        "mensaje": "Datos del analista registrados correctamente",
     }
 
 
@@ -221,7 +246,7 @@ def dashboard_summary(authorization: str | None = Header(default=None)):
 def google_configuration(authorization: str | None = Header(default=None)):
     require_user(authorization)
     return {'credenciales_presentes': google_services.credentials_path().is_file(),
-            'almacenamiento_nuevos_cv': os.getenv('CV_STORAGE', 'drive')}
+            'almacenamiento_nuevos_cv': os.getenv('CV_STORAGE', 'legacy')}
 
 
 @app.post('/api/postulaciones/{application_id}/entrevista')
