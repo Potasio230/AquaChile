@@ -344,6 +344,20 @@ def demo_simulate_one(authorization: str | None = Header(default=None)):
     return {"mensaje": "Nueva postulación simulada", "id": app_id}
 
 
+@app.post("/api/demo/seed-ofertas", tags=["Demo"])
+def demo_seed_offers(authorization: str | None = Header(default=None)):
+    user = require_user(authorization, INTERNAL_ROLES)
+    created = repository.seed_demo_offers(user["email"])
+    return {"mensaje": f"{len(created)} ofertas demo publicadas", "creadas": len(created)}
+
+
+@app.post("/api/demo/clear-ofertas", tags=["Demo"])
+def demo_clear_offers(authorization: str | None = Header(default=None)):
+    require_user(authorization, INTERNAL_ROLES)
+    repository.clear_offers()
+    return {"mensaje": "Ofertas eliminadas correctamente"}
+
+
 @app.post("/api/ia/chat", tags=["IA"])
 def ia_chat_salmon(payload: ChatRequest, request: Request):
     client_ip = request.client.host if request.client else "unknown"

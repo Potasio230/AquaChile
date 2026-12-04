@@ -12,6 +12,7 @@ import AdminDashboardPage from './pages/AdminDashboardPage'
 import OfertasPage from './pages/OfertasPage'
 import OfertaPage from './pages/OfertaPage'
 import AdminOfertasPage from './pages/AdminOfertasPage'
+import DemoPanel from './components/DemoPanel'
 
 function App() {
   return (
@@ -43,6 +44,7 @@ function App() {
           </Route>
         </Route>
       </Routes>
+      <DemoPanel />
     </BrowserRouter>
   )
 }

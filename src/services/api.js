@@ -45,5 +45,7 @@ export const api = {
   seedDemo: () => request('/demo/seed', { method: 'POST' }),
   clearDemo: () => request('/demo/clear', { method: 'POST' }),
   simulateOne: () => request('/demo/simulate-one', { method: 'POST' }),
+  seedOffers: () => request('/demo/seed-ofertas', { method: 'POST' }),
+  clearOffers: () => request('/demo/clear-ofertas', { method: 'POST' }),
 }
 

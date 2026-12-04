@@ -24,7 +24,8 @@ describe('ofertas y postulación vinculada', () => {
     await user.selectOptions(screen.getByLabelText('Familia de cargo'), 'Operaciones')
     expect(screen.queryByRole('heading', { name: 'Analista' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Ver oferta y postular' })).toHaveAttribute('href', '/ofertas/offer1')
-    await user.type(screen.getByLabelText('Buscar cargo o ubicación'), 'inexistente')
+    await user.selectOptions(screen.getByLabelText('Ubicación'), 'Los Lagos')
+    await user.type(screen.getByLabelText('Buscar cargo'), 'inexistente')
     expect(screen.getByText(/No hay ofertas que coincidan/)).toBeVisible()
   })
   it('envía el CV y la referencia de la oferta sin solicitar cuenta', async () => {

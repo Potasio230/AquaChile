@@ -43,6 +43,85 @@ def public_offer(offer):
     return {key: value for key, value in offer.items() if key in fields}
 
 
+DEMO_OFFERS = [
+    {
+        'cargo': 'Operario de Centro de Cultivo',
+        'familia_cargo': 'Operativo',
+        'ubicacion': 'Melinka',
+        'centro_trabajo': 'Centro Melinka 04',
+        'modalidad': 'Presencial',
+        'cupos': 4,
+        'descripcion': 'Apoyar faenas diarias de alimentación, control ambiental y mantención básica en pontón marítimo.',
+        'funciones': 'Alimentación de biomasa, registro de parámetros diarios, apoyo en redes y protocolos de bioseguridad.',
+        'requisitos': 'Enseñanza media completa, disponibilidad para sistema de turnos 14x14 y salud compatible con trabajo marítimo.',
+        'beneficios': 'Traslado, alojamiento y alimentación en centro, seguro complementario y bono de producción.',
+        'sueldo': '$950.000 - $1.150.000 líquido',
+        'area': 'Centro de cultivo',
+        'turno': '14x14',
+    },
+    {
+        'cargo': 'Jefe de Centro de Cultivo',
+        'familia_cargo': 'Supervisión o jefatura',
+        'ubicacion': 'Chiloé',
+        'centro_trabajo': 'Centro de Cultivo Puqueldón',
+        'modalidad': 'Presencial',
+        'cupos': 1,
+        'descripcion': 'Liderar la operación productiva, sanitaria y de seguridad de un centro de engorda de salmones.',
+        'funciones': 'Planificación de alimentación, liderazgo de cuadrillas, cumplimiento Sernapesca y control presupuestario.',
+        'requisitos': 'Ingeniería en Acuicultura o carrera afín, mínimo 4 años liderando centros de cultivo marinos.',
+        'beneficios': 'Bono anual por desempeño, seguro de salud familiar, traslado y capacitación continua.',
+        'sueldo': '$2.400.000 - $2.900.000 líquido',
+        'area': 'Centro de cultivo',
+        'turno': '14x14',
+    },
+    {
+        'cargo': 'Técnico en Mantención Industrial',
+        'familia_cargo': 'Técnico',
+        'ubicacion': 'Puerto Montt',
+        'centro_trabajo': 'Planta de Proceso Puerto Montt',
+        'modalidad': 'Presencial',
+        'cupos': 2,
+        'descripcion': 'Ejecutar mantención preventiva y correctiva de líneas de proceso, refrigeración y sistemas eléctricos.',
+        'funciones': 'Diagnóstico de fallas electromecánicas, calibración de equipos de planta y registro en plan de mantención.',
+        'requisitos': 'Título técnico en Electromecánica o Mantenimiento Industrial, 2 años de experiencia en plantas de alimentos.',
+        'beneficios': 'Casino corporativo, bus de acercamiento, aguinaldos y seguro complementario.',
+        'sueldo': '$1.250.000 - $1.450.000 líquido',
+        'area': 'Mantención',
+        'turno': 'Sistema de turnos',
+    },
+    {
+        'cargo': 'Analista de Calidad y Bioseguridad',
+        'familia_cargo': 'Profesional',
+        'ubicacion': 'Calbuco',
+        'centro_trabajo': 'Piscicultura Calbuco',
+        'modalidad': 'Híbrida',
+        'cupos': 2,
+        'descripcion': 'Supervisar estándares HACCP, trazabilidad sanitaria y auditorías de calidad en piscicultura.',
+        'funciones': 'Toma de muestras, análisis de indicadores sanitarios, emisión de reportes y capacitación de protocolos.',
+        'requisitos': 'Ingeniería en Alimentos, Medicina Veterinaria o afín, dominio de normativa HACCP y BRC.',
+        'beneficios': 'Modalidad híbrida semanal, seguro complementario, bono de vacaciones y desarrollo de carrera.',
+        'sueldo': '$1.500.000 - $1.800.000 líquido',
+        'area': 'Calidad',
+        'turno': 'Jornada ordinaria',
+    },
+    {
+        'cargo': 'Analista de Gestión de Personas',
+        'familia_cargo': 'Administrativo',
+        'ubicacion': 'Puerto Montt',
+        'centro_trabajo': 'Oficina Corporativa Puerto Montt',
+        'modalidad': 'Remota',
+        'cupos': 1,
+        'descripcion': 'Coordinar procesos de reclutamiento, evaluaciones psicolaborales e indicadores de dotación.',
+        'funciones': 'Publicación de vacantes, coordinación con psicólogos evaluadores, reportería KPI y soporte a jefaturas.',
+        'requisitos': 'Psicología, Ingeniería en RRHH o Administración, experiencia en selección masiva y herramientas digitales.',
+        'beneficios': 'Teletrabajo, flexibilidad horaria, día libre de cumpleaños y seguro de salud.',
+        'sueldo': '$1.300.000 - $1.550.000 líquido',
+        'area': 'Administración',
+        'turno': 'Jornada ordinaria',
+    },
+]
+
+
 class SQLiteOffers:
     def create_offer(self, values, email):
         offer = new_offer(values, email)
@@ -73,6 +152,20 @@ class SQLiteOffers:
                        (json.dumps(offer), int(offer['publicada']), offer_id))
         return offer
 
+    def seed_demo_offers(self, email='rrhh@aquachile.demo'):
+        existing = {item['cargo'] for item in self.list_offers()}
+        created = []
+        for template in DEMO_OFFERS:
+            if template['cargo'] in existing:
+                continue
+            offer = self.create_offer(template, email)
+            created.append(self.update_offer(offer['id'], {'publicada': True}))
+        return created
+
+    def clear_offers(self):
+        with connect() as db:
+            db.execute('DELETE FROM oferta')
+
 
 class MongoOffers:
     def create_offer(self, values, email):
@@ -100,3 +193,16 @@ class MongoOffers:
         return self.db.ofertas.find_one_and_update(
             {'_id': offer_id}, {'$set': changes}, projection={'_id': 0},
             return_document=ReturnDocument.AFTER)
+
+    def seed_demo_offers(self, email='rrhh@aquachile.demo'):
+        existing = {item['cargo'] for item in self.list_offers()}
+        created = []
+        for template in DEMO_OFFERS:
+            if template['cargo'] in existing:
+                continue
+            offer = self.create_offer(template, email)
+            created.append(self.update_offer(offer['id'], {'publicada': True}))
+        return created
+
+    def clear_offers(self):
+        self.db.ofertas.delete_many({})

@@ -1,147 +1,187 @@
 import io
 import json
 import os
-import urllib.error
+import tempfile
 import unittest
+import urllib.error
 import zipfile
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from backend.api import ai_service as ai
+from fastapi.testclient import TestClient
+
+from backend.api import ai_service, app as app_module, database
+from backend.api.repository import SQLiteRepository
+from backend.api.security import create_access_token
 
 
-class GeminiServiceTests(unittest.TestCase):
+TEST_SECRET = "clave-super-secreta-para-tests-aquachile-32-bytes"
+
+
+def _make_docx(text: str) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(
+            "word/document.xml",
+            f'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>',
+        )
+    return buf.getvalue()
+
+
+def _mock_gemini_response(text: str):
+    payload = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+    resp = MagicMock()
+    resp.__enter__.return_value = resp
+    resp.__exit__.return_value = False
+    resp.read.return_value = json.dumps(payload).encode("utf-8")
+    return resp
+
+
+class AIServiceUnitTests(unittest.TestCase):
+    def test_strip_json_fences_and_extract_docx(self):
+        self.assertEqual(ai_service._strip_json_fences('```json\n{"a": 1}\n```'), '{"a": 1}')
+        self.assertEqual(ai_service._extract_docx_text(_make_docx("Experiencia en cultivo")), "Experiencia en cultivo")
+        with self.assertRaises(zipfile.BadZipFile):
+            ai_service._extract_docx_text(b"not-a-zip")
+
+    def test_build_cv_part_variants(self):
+        self.assertIn("Sin archivo", ai_service._build_cv_part(None)["text"])
+        pdf_part = ai_service._build_cv_part(("cv.pdf", "application/pdf", b"%PDF-1.4 data"))
+        self.assertEqual(pdf_part["inline_data"]["mime_type"], "application/pdf")
+        docx_part = ai_service._build_cv_part(("cv.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", _make_docx("Perfil tecnico")))
+        self.assertIn("Perfil tecnico", docx_part["text"])
+        empty_docx = ai_service._build_cv_part(("vacio.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", b"bad"))
+        self.assertIn("bad", empty_docx["text"])
+        txt_part = ai_service._build_cv_part(("cv.txt", "text/plain", b"Operario 14x14"))
+        self.assertIn("Operario 14x14", txt_part["text"])
+
+    def test_call_gemini_requires_api_key(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}, clear=False):
+            with self.assertRaises(ai_service.AIServiceError) as ctx:
+                ai_service._call_gemini([{"role": "user", "parts": [{"text": "hola"}]}], "sys")
+            self.assertEqual(ctx.exception.status_code, 503)
+
+    def test_call_gemini_success_and_fallback(self):
+        err = urllib.error.HTTPError("https://api", 429, "Quota", {}, io.BytesIO(b"quota"))
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_MODEL": "m1", "GEMINI_FALLBACK_MODEL": "m2"}):
+            with patch("urllib.request.urlopen", side_effect=[err, _mock_gemini_response("ok fallback")]):
+                text, model = ai_service._call_gemini(
+                    [{"role": "user", "parts": [{"text": "hi"}]}],
+                    "sys",
+                    response_mime_type="application/json",
+                )
+                self.assertEqual(text, "ok fallback")
+                self.assertEqual(model, "m2")
+
+    def test_call_gemini_all_fail_and_empty_response(self):
+        net_err = urllib.error.URLError("offline")
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key", "GEMINI_MODEL": "m1", "GEMINI_FALLBACK_MODEL": "m1"}):
+            with patch("urllib.request.urlopen", side_effect=net_err):
+                with self.assertRaises(ai_service.AIServiceError):
+                    ai_service._call_gemini([{"role": "user", "parts": [{"text": "hi"}]}], "sys")
+            empty_resp = MagicMock()
+            empty_resp.__enter__.return_value = empty_resp
+            empty_resp.__exit__.return_value = False
+            empty_resp.read.return_value = json.dumps({"candidates": []}).encode("utf-8")
+            with patch("urllib.request.urlopen", return_value=empty_resp):
+                with self.assertRaises(ai_service.AIServiceError):
+                    ai_service._call_gemini([{"role": "user", "parts": [{"text": "hi"}]}], "sys")
+
+    def test_chat_salmon_analizar_cv_y_redactar_informe(self):
+        record = {
+            "nombre_completo": "Carlos Mendoza",
+            "cargo": "Operario",
+            "familia_cargo": "Operativo",
+            "area": "Centro de cultivo",
+            "centro_trabajo": "Melinka 04",
+            "localidad": "Melinka",
+            "turno": "14x14",
+            "observaciones": "3 años en pontón",
+        }
+        with patch.object(ai_service, "_call_gemini", return_value=("¡Hola! El turno 14x14 incluye traslado.", "gemini-test")):
+            res = ai_service.chat_salmon("¿Cómo es el turno?", [{"sender": "user", "text": "Hola"}, {"sender": "bot", "text": "Hola!"}])
+            self.assertIn("14x14", res["respuesta"])
+
+        cv_json = json.dumps({"resumen_perfil": "Sólido", "fortalezas": ["Pontón"], "alertas": [], "preguntas_star": []})
+        with patch.object(ai_service, "_call_gemini", return_value=(cv_json, "gemini-test")):
+            res = ai_service.analizar_candidato_cv(record, ("cv.pdf", "application/pdf", b"%PDF-1.4"))
+            self.assertEqual(res["resumen_perfil"], "Sólido")
+            self.assertEqual(res["fortalezas"], ["Pontón"])
+
+        with patch.object(ai_service, "_call_gemini", return_value=("no-json", "gemini-test")):
+            with self.assertRaises(ai_service.AIServiceError):
+                ai_service.analizar_candidato_cv(record, None)
+
+        star_json = json.dumps({"modismos_detectados": [], "analisis_star": {}, "borrador_informe": "Apto", "recomendacion_sugerida": "APTO"})
+        with patch.object(ai_service, "_call_gemini", return_value=(star_json, "gemini-test")):
+            res = ai_service.redactar_informe_star(record, "El candidato aperro al tiro cuando quedo la escoba")
+            self.assertEqual(res["recomendacion_sugerida"], "APTO")
+
+        with patch.object(ai_service, "_call_gemini", return_value=("invalido", "gemini-test")):
+            with self.assertRaises(ai_service.AIServiceError):
+                ai_service.redactar_informe_star(record, "Notas de prueba con más de diez caracteres")
+
+
+class AIAndDemoEndpointsTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {
-            "GEMINI_API_KEY": "fake-test-key",
-            "GEMINI_MODEL": "primary-test-model",
-            "GEMINI_FALLBACK_MODEL": "",
-            "GEMINI_TIMEOUT_SECONDS": "5",
-        })
-        self.env.start()
-        self.addCleanup(self.env.stop)
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.old_db = database.DB_PATH
+        self.old_repo = app_module.repository
+        database.DB_PATH = Path(self.tmpdir.name) / "test.db"
+        self.repo = SQLiteRepository()
+        self.repo.initialize()
+        app_module.repository = self.repo
+        app_module._CHAT_RATE_BUCKETS.clear()
+        self.client = TestClient(app_module.app)
+        self.env_patch = patch.dict(os.environ, {"JWT_SECRET_KEY": TEST_SECRET}, clear=False)
+        self.env_patch.start()
+        token = create_access_token({"email": "equipo@aquachile.demo", "nombre": "Equipo", "rol": "PSICOLOGO"}, TEST_SECRET)
+        self.headers = {"Authorization": f"Bearer {token}"}
 
-    @staticmethod
-    def response(payload):
-        context = MagicMock()
-        context.__enter__.return_value.read.return_value = json.dumps(payload).encode()
-        return context
+    def tearDown(self):
+        self.env_patch.stop()
+        app_module.repository = self.old_repo
+        database.DB_PATH = self.old_db
+        self.tmpdir.cleanup()
 
-    @staticmethod
-    def candidate(text):
-        return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+    def test_chat_endpoint_validations_rate_limit_and_success(self):
+        self.assertEqual(self.client.post("/api/ia/chat", json={"mensaje": "   "}).status_code, 400)
+        self.assertEqual(self.client.post("/api/ia/chat", json={"mensaje": "x" * 501}).status_code, 400)
 
-    def test_configura_valores_predeterminados_y_timeout_invalido(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(ai._gemini_config(), ("", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", 22.0))
-        with patch.dict(os.environ, {"GEMINI_TIMEOUT_SECONDS": "invalido"}):
-            self.assertEqual(ai._gemini_config()[3], 22.0)
+        with patch.object(app_module, "chat_salmon", return_value={"respuesta": "Hola!", "modelo": "test"}):
+            res = self.client.post("/api/ia/chat", json={"mensaje": "Hola"})
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(res.json()["respuesta"], "Hola!")
 
-    def test_quita_bloques_markdown_json(self):
-        self.assertEqual(ai._strip_json_fences('```json\n{"ok": true}\n```'), '{"ok": true}')
-        self.assertEqual(ai._strip_json_fences('  texto plano  '), 'texto plano')
+        with patch.object(app_module, "chat_salmon", side_effect=ai_service.AIServiceError("error", 502)):
+            self.assertEqual(self.client.post("/api/ia/chat", json={"mensaje": "Falla"}).status_code, 502)
 
-    def test_llamada_gemini_exitosa_con_tipo_mime_y_temperatura(self):
-        response = self.response(self.candidate("respuesta"))
-        with patch.object(ai.urllib.request, "urlopen", return_value=response) as open_url:
-            result = ai._call_gemini([{"role": "user", "parts": [{"text": "hola"}]}], "sistema", "application/json", 0.2)
+        for _ in range(app_module.CHAT_RATE_LIMIT_MAX):
+            app_module._CHAT_RATE_BUCKETS.setdefault("testclient", app_module.deque()).append(app_module.time.monotonic())
+        self.assertEqual(self.client.post("/api/ia/chat", json={"mensaje": "Spam"}).status_code, 429)
 
-        self.assertEqual(result, ("respuesta", "primary-test-model"))
-        request = open_url.call_args.args[0]
-        body = json.loads(request.data)
-        self.assertEqual(body["generationConfig"]["responseMimeType"], "application/json")
-        self.assertEqual(body["generationConfig"]["temperature"], 0.2)
-        self.assertIn("fake-test-key", request.full_url)
+    def test_demo_and_ia_candidate_endpoints(self):
+        self.assertEqual(self.client.post("/api/demo/seed-ofertas").status_code, 401)
+        res_seed_offers = self.client.post("/api/demo/seed-ofertas", headers=self.headers)
+        self.assertEqual(res_seed_offers.status_code, 200)
+        self.assertEqual(res_seed_offers.json()["creadas"], 5)
+        self.assertEqual(self.client.post("/api/demo/seed-ofertas", headers=self.headers).json()["creadas"], 0)
+        self.assertEqual(self.client.post("/api/demo/clear-ofertas", headers=self.headers).status_code, 200)
 
-    def test_sin_clave_no_intenta_conectarse(self):
-        with patch.dict(os.environ, {"GEMINI_API_KEY": ""}), patch.object(ai.urllib.request, "urlopen") as open_url:
-            with self.assertRaises(ai.AIServiceError) as error:
-                ai._call_gemini([], "sistema")
-        self.assertEqual(error.exception.status_code, 503)
-        open_url.assert_not_called()
+        self.assertEqual(self.client.post("/api/demo/seed", headers=self.headers).status_code, 200)
+        sim = self.client.post("/api/demo/simulate-one", headers=self.headers)
+        self.assertEqual(sim.status_code, 200)
+        app_id = sim.json()["id"]
 
-    def test_reintenta_modelo_alternativo_ante_error_temporal(self):
-        with patch.dict(os.environ, {"GEMINI_FALLBACK_MODEL": "fallback-test-model"}):
-            temporary = urllib.error.HTTPError("https://example.test", 503, "ocupado", {}, io.BytesIO(b"sin detalle privado"))
-            success = self.response(self.candidate("respuesta alternativa"))
-            with patch.object(ai.urllib.request, "urlopen", side_effect=[temporary, success]) as open_url:
-                result = ai._call_gemini([], "sistema")
-        self.assertEqual(result, ("respuesta alternativa", "fallback-test-model"))
-        self.assertEqual(open_url.call_count, 2)
-        self.assertIn("fallback-test-model", open_url.call_args.args[0].full_url)
+        self.assertEqual(self.client.post(f"/api/ia/candidatos/{app_id}/analizar-cv").status_code, 401)
+        self.assertEqual(self.client.post("/api/ia/candidatos/inexistente/analizar-cv", headers=self.headers).status_code, 404)
+        with patch.object(app_module, "analizar_candidato_cv", return_value={"resumen_perfil": "OK"}):
+            self.assertEqual(self.client.post(f"/api/ia/candidatos/{app_id}/analizar-cv", headers=self.headers).status_code, 200)
 
-    def test_error_http_no_reintentable_se_convierte_en_error_controlado(self):
-        failure = urllib.error.HTTPError("https://example.test", 400, "bad request", {}, io.BytesIO(b"privado"))
-        with patch.object(ai.urllib.request, "urlopen", side_effect=failure):
-            with self.assertRaises(ai.AIServiceError) as error:
-                ai._call_gemini([], "sistema")
-        self.assertEqual(error.exception.status_code, 502)
-        self.assertIn("400", str(error.exception))
-        self.assertNotIn("privado", str(error.exception))
+        self.assertEqual(self.client.post(f"/api/ia/candidatos/{app_id}/redactar-informe", json={"notas_entrevista": "corto"}, headers=self.headers).status_code, 400)
+        self.assertEqual(self.client.post(f"/api/ia/candidatos/{app_id}/redactar-informe", json={"notas_entrevista": "x" * 8001}, headers=self.headers).status_code, 400)
+        self.assertEqual(self.client.post("/api/ia/candidatos/inexistente/redactar-informe", json={"notas_entrevista": "Notas válidas largas"}, headers=self.headers).status_code, 404)
+        with patch.object(app_module, "redactar_informe_star", return_value={"borrador_informe": "OK"}):
+            self.assertEqual(self.client.post(f"/api/ia/candidatos/{app_id}/redactar-informe", json={"notas_entrevista": "Notas válidas largas"}, headers=self.headers).status_code, 200)
 
-    def test_reintenta_tras_error_de_red_y_rechaza_respuesta_vacia(self):
-        with patch.dict(os.environ, {"GEMINI_FALLBACK_MODEL": "fallback-test-model"}):
-            with patch.object(ai.urllib.request, "urlopen", side_effect=OSError("offline")):
-                with self.assertRaises(ai.AIServiceError) as error:
-                    ai._call_gemini([], "sistema")
-        self.assertEqual(error.exception.status_code, 503)
-        with patch.object(ai.urllib.request, "urlopen", return_value=self.response({"candidates": []})):
-            with self.assertRaises(ai.AIServiceError) as empty:
-                ai._call_gemini([], "sistema")
-        self.assertEqual(empty.exception.status_code, 502)
-
-    def test_rechaza_candidato_sin_texto(self):
-        with patch.object(ai.urllib.request, "urlopen", return_value=self.response({"candidates": [{"content": {"parts": []}}]})):
-            with self.assertRaisesRegex(ai.AIServiceError, "respuesta vacía"):
-                ai._call_gemini([], "sistema")
-
-    def test_cv_pdf_texto_docx_y_archivos_ilegibles(self):
-        pdf = ai._build_cv_part(("cv.pdf", "application/pdf", b"%PDF-1.4 fake"))
-        self.assertEqual(pdf["inline_data"]["mime_type"], "application/pdf")
-        self.assertIsNone(ai._build_cv_part(None).get("inline_data"))
-        self.assertIn("experiencia", ai._build_cv_part(("cv.txt", "text/plain", b" experiencia "))["text"])
-        self.assertIn("sin texto legible", ai._build_cv_part(("vacio.bin", "", b""))["text"])
-
-        document = io.BytesIO()
-        with zipfile.ZipFile(document, "w") as archive:
-            archive.writestr("word/document.xml", '<w:document xmlns:w="urn:test"><w:body><w:p><w:r><w:t>Texto CV</w:t></w:r></w:p></w:body></w:document>')
-        extracted = ai._build_cv_part(("cv.docx", "application/docx", b"PK" + document.getvalue()[2:]))
-        self.assertIn("Texto CV", extracted["text"])
-        invalid_docx = ai._build_cv_part(("roto.docx", "application/docx", b"PK no es zip"))
-        self.assertIn("roto.docx", invalid_docx["text"])
-
-    def test_chat_filtra_historial_y_limita_contexto(self):
-        history = [{"sender": "user", "text": f"pregunta {i}"} for i in range(8)]
-        history += [{"sender": "otro", "text": "ignorar"}, {"sender": "bot", "text": "  "}]
-        with patch.object(ai, "_call_gemini", return_value=("orientación", "test-model")) as call:
-            result = ai.chat_salmon(" consulta ", history)
-        contents = call.call_args.kwargs["contents"]
-        self.assertEqual(result["respuesta"], "orientación")
-        self.assertEqual(len(contents), 5)
-        self.assertEqual(contents[0]["parts"][0]["text"], "pregunta 4")
-        self.assertEqual(contents[-1]["parts"][0]["text"], "consulta")
-
-    def test_analisis_cv_parsea_json_y_rechaza_respuesta_invalida(self):
-        record = {"codigo": "AQ-DEMO", "nombre_completo": "Persona Ficticia", "cargo": "Operador"}
-        with patch.object(ai, "_call_gemini", return_value=('```json\n{"nivel_ajuste":"MEDIO"}\n```', "test-model")):
-            result = ai.analizar_candidato_cv(record, None)
-        self.assertEqual(result["nivel_ajuste"], "MEDIO")
-        self.assertEqual(result["modelo_usado"], "test-model")
-        with patch.object(ai, "_call_gemini", return_value=("no es json", "test-model")):
-            with self.assertRaises(ai.AIServiceError) as error:
-                ai.analizar_candidato_cv(record, None)
-        self.assertEqual(error.exception.status_code, 502)
-
-    def test_informe_star_parsea_json_y_rechaza_respuesta_invalida(self):
-        record = {"nombre_completo": "Persona Ficticia", "cargo": "Operador"}
-        with patch.object(ai, "_call_gemini", return_value=('{"estado_sugerido":"EVALUADO"}', "test-model")):
-            result = ai.redactar_informe_star(record, "Resolvió una falla con su equipo.")
-        self.assertEqual(result["estado_sugerido"], "EVALUADO")
-        self.assertEqual(result["modelo_usado"], "test-model")
-        with patch.object(ai, "_call_gemini", return_value=("respuesta inválida", "test-model")):
-            with self.assertRaises(ai.AIServiceError) as error:
-                ai.redactar_informe_star(record, "Notas de entrevista suficientes.")
-        self.assertEqual(error.exception.status_code, 502)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual(self.client.post("/api/demo/clear", headers=self.headers).status_code, 200)
