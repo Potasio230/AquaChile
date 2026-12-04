@@ -79,6 +79,44 @@ muestra ese mismo formulario.
 Al iniciar, la API desactiva las dos cuentas demo anteriores del equipo para dejar
 un único acceso compartido. Las cuentas administrativas no se ven afectadas.
 
+## Ofertas laborales y API
+
+FastAPI publica la documentación interactiva en `/docs` (Swagger UI) y el esquema
+OpenAPI en `/openapi.json`. Las operaciones principales de ofertas son:
+
+| Operación | Ruta | Acceso |
+| --- | --- | --- |
+| Listar ofertas publicadas y filtrar | `GET /api/ofertas` | Público |
+| Consultar una oferta publicada | `GET /api/ofertas/{id}` | Público |
+| Listar, crear o editar ofertas | `GET/POST /api/admin/ofertas`, `PUT /api/admin/ofertas/{id}` | ADMIN |
+| Publicar o retirar una oferta | `PATCH /api/admin/ofertas/{id}/publicacion` | ADMIN |
+| Postular a una oferta publicada | `POST /api/postulaciones` con `oferta_id` y CV | Público |
+
+La postulación conserva una referencia y una copia de los datos principales de la
+oferta para mantener su contexto aunque después se edite o retire del portal.
+
+## Inteligencia artificial (Gemini)
+
+Configura estas variables en el `.env` de la raíz para activar el Asistente Salmón
+y el copiloto de evaluación:
+
+```dotenv
+GEMINI_API_KEY=tu-api-key-de-gemini
+GEMINI_MODEL=gemini-3.1-flash-lite
+GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
+GEMINI_TIMEOUT_SECONDS=22
+```
+
+La API ofrece `POST /api/ia/chat` para orientación pública, y endpoints internos
+para analizar un CV y redactar un borrador de informe STAR. Swagger muestra los
+parámetros y respuestas. El análisis del CV transmite su contenido y antecedentes
+de postulación al servicio Gemini configurado; usa únicamente datos ficticios en
+la demostración. La IA entrega sugerencias y borradores, nunca decide por sí sola
+si una persona es apta. El equipo debe revisar y confirmar cada resultado.
+
+Las pruebas sustituyen las llamadas a Gemini, así que no consumen cuota ni envían
+documentos al proveedor.
+
 En modo SQLite los datos se crean en `backend/data/aquachile.db` y los CV en
 `backend/uploads/`. Estos archivos están excluidos de Git.
 

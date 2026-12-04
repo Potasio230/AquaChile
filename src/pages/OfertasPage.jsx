@@ -61,7 +61,7 @@ export default function OfertasPage() {
           <FormField label="Familia de cargo"><select value={family} onChange={(e) => setFamily(e.target.value)}><option value="">Todas las familias</option>{families.map((item) => <option key={item}>{item}</option>)}</select></FormField>
         </div>
         <FormStatus status={status} />
-        {status.type === 'idle' && <p aria-live="polite">{visible.length} {visible.length === 1 ? 'oferta disponible' : 'ofertas disponibles'}</p>}
+        {status.type === 'idle' && <p className="offers-count" aria-live="polite">{visible.length} {visible.length === 1 ? 'oferta disponible' : 'ofertas disponibles'}</p>}
         {status.type === 'idle' && !visible.length && <div className="offer-card">No hay ofertas que coincidan con tu búsqueda. Puedes revisar nuevamente más adelante.</div>}
         <div className="offers-grid">
           {visible.map((offer) => <article className="offer-card" key={offer.id}>

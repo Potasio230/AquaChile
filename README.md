@@ -23,13 +23,24 @@
 ## Funcionalidades
 
 - Página de inicio con navegación, video e información del proceso.
+- Portal público de ofertas laborales, con búsqueda, filtros y detalle de cada vacante.
+- Postulación asociada a una oferta publicada y registro de sus antecedentes.
+- Panel administrativo con métricas y administración de ofertas.
+- Acceso interno con JWT y permisos diferenciados para Administración y el equipo evaluador.
+- Flujo de evaluación con etapas ordenadas, resultado y observaciones de respaldo.
 - Formulario para registrar antecedentes del candidato, cargo, centro, localidad, turno, analista y fecha requerida.
 - Validación del currículum en PDF o Word, con un tamaño máximo de 10 MB.
+- Almacenamiento persistente de postulaciones y CV en SQLite o MongoDB; Drive es una opción adicional que requiere OAuth.
+- Asistente Salmón conectado a Gemini y copiloto para análisis orientativo del CV y borradores STAR, siempre sujetos a revisión humana.
+- Agenda de entrevistas con Google Calendar, si el backend tiene OAuth configurado.
 - Datos ficticios precargables para probar visualmente el formulario.
-- Asistente Salmón con preguntas frecuentes y conexión opcional al servicio de chat.
 - Plantillas HTML de notificación para candidato y analista.
 
+El análisis de CV con Gemini transmite el documento al servicio externo de Google. Para la demostración deben usarse CV ficticios y la decisión final debe tomarla una persona.
+
 ## Vistas de la Plataforma
+
+Las instrucciones de acceso y uso de las vistas públicas e internas están en el [Manual de usuario](docs/MANUAL_USUARIO.md).
 
 ### 1. Portal de Inicio y Marca AquaChile
 
@@ -39,30 +50,72 @@ Portal público institucional con video de fondo, navegación corporativa y pres
 
 ---
 
-### 2. Formulario de Postulación de Candidatos
+### 2. Ofertas Laborales
 
-Captura de antecedentes personales, cargo, instalación (piscicultura/pontón), turno (ej. 14x14) y selección de currículum en PDF/Word. Incluye botones de prueba rápida para validación visual del flujo.
+Portal para consultar ofertas publicadas, buscar por cargo o ubicación y filtrar por familia de cargo.
 
-![Formulario de Postulación](docs/screenshots/02_formulario_postulacion.png)
+![Ofertas laborales](docs/screenshots/OportunidadesLaborales.png)
+
+### 3. Formulario de Postulación de Candidatos
+
+Captura de antecedentes personales, cargo, instalación, localidad y selección de currículum en PDF/Word. Incluye datos ficticios de prueba para revisar el flujo.
+
+![Formulario de postulación](docs/screenshots/EvPsicolaboral.png)
 
 ---
 
-### 3. Asistente Salmón (Chatbot Flotante)
+### 4. Acceso Interno
+
+Pantalla compartida para las cuentas de Administración y del equipo de Reclutamiento y Psicología.
+
+![Acceso interno](docs/screenshots/Login.png)
+
+---
+
+### 5. Panel Administrativo
+
+Dashboard de solo lectura con métricas de postulaciones y acceso a la administración de ofertas.
+
+![Panel administrativo](docs/screenshots/Panel%20admin.png)
+
+### 6. Gestión de Ofertas
+
+Formulario administrativo para crear y publicar ofertas laborales.
+
+![Gestión de ofertas](docs/screenshots/Gestion%20de%20ofertas.png)
+
+---
+
+### 7. Ficha y Registro de Evaluación
+
+El equipo revisa los antecedentes del candidato y registra el avance de la evaluación con su resultado y observaciones.
+
+![Ficha y registro de evaluación](docs/screenshots/Gestion%20de%20postulantes.png)
+
+### 8. Agenda y Asistente de Evaluación
+
+La ficha del equipo también permite agendar entrevistas y preparar preguntas de apoyo con Gemini.
+
+![Agenda y asistente de evaluación](docs/screenshots/Gestion%20de%20postulantes2.png)
+
+---
+
+### 9. Asistente Salmón (Chatbot Flotante)
 
 Asistente virtual en la esquina inferior derecha, con avatar animado, efecto máquina de escribir (*typewriter*) y preguntas frecuentes sobre turnos 14x14, certificaciones y etapas del proceso. Si el servicio del chatbot no está disponible, entrega una respuesta alternativa.
 
-![Asistente Virtual Salmón](docs/screenshots/03_chatbot_salmon.png)
+![Asistente virtual Salmón](docs/screenshots/Chatbot.png)
 
 ---
 
-### 4. Notificaciones por Correo Electrónico (HTML)
+### 10. Notificaciones por Correo Electrónico (HTML)
 
 El repositorio incluye plantillas HTML para los mensajes previstos en el flujo:
 
 - **Candidato:** comprobante de postulación recibida con código de seguimiento y resumen de etapas.
 - **Analista de Selección:** notificación con la ficha técnica del nuevo postulante y fecha límite requerida.
 
-![Comprobante por Correo](docs/screenshots/04_email_candidato.png)
+![Comprobante por correo](docs/screenshots/04_email_candidato.png)
 
 
 ## Tecnologías y Arquitectura
@@ -74,7 +127,7 @@ El repositorio incluye plantillas HTML para los mensajes previstos en el flujo:
 - **Notificaciones:** el backend envía confirmación HTML al candidato y aviso al analista con el CV adjunto mediante Resend.
 - **Documentos:** carga y descarga autenticada de CVs mediante GridFS en MongoDB o carpetas privadas de Google Drive al activar `CV_STORAGE=drive`.
 - **Entrevistas:** Google Calendar desde la ficha interna, con invitación al correo del postulante y reprogramación. Requiere autorización OAuth del backend; consulta [configuración y prueba de Google](docs/GOOGLE_SERVICIOS.md).
-- **Asistente:** interfaz de preguntas frecuentes; el servicio de IA externo no forma parte de la API incluida.
+- **IA:** API Gemini para orientar postulantes, generar preguntas STAR a partir del CV y preparar borradores de informes. Requiere `GEMINI_API_KEY`; no toma decisiones automáticamente.
 
 ### Organización del frontend
 
@@ -89,8 +142,9 @@ src/
 └── utils/        # Validaciones independientes del formulario
 ```
 
-`PublicLayout` contiene el portal, la postulación y el asistente. `InternalLayout`
-contiene el acceso del equipo y la gestión de evaluaciones. Los componentes
+`PublicLayout` contiene el portal, las ofertas, la postulación y el asistente.
+`InternalLayout` contiene el acceso interno, el panel administrativo y la gestión
+de evaluaciones. Los componentes
 `FormField`, `FormStatus`, `SummaryCard`, `StatusBadge` y `ApplicationTable`
 demuestran reutilización mediante propiedades, mientras que las páginas manejan
 los estados de carga, éxito, error y datos de formulario.
@@ -133,6 +187,8 @@ npm run dev
 La aplicación abre en `http://localhost:5173/`. El frontend llama a `/api` en su mismo origen y Vite redirige esas peticiones al backend en `http://127.0.0.1:8001` (ver `vite.config.js`), así que no hace falta configurar CORS en desarrollo. Si el backend corre en otro puerto, define `VITE_API_PROXY_TARGET` en `.env`.
 
 Para el backend, configura en `.env` una `JWT_SECRET_KEY` propia de al menos 32 bytes aleatorios. No uses el valor de ejemplo ni publiques esta clave.
+
+Para activar el asistente Gemini y el copiloto de evaluación, configura también `GEMINI_API_KEY` en `.env`. El servicio de IA puede analizar CV, por lo que la demostración debe usar datos ficticios. La IA entrega apoyo y borradores; el equipo debe revisar cualquier sugerencia.
 
 En el sistema interno, `ADMIN` solo consulta las postulaciones y sus métricas; el equipo de Reclutamiento y Psicología comparte una cuenta para gestionar evaluaciones. Los cambios de fase se validan en orden y requieren resultado y observaciones para avanzar desde la citación. La API vuelve a comprobar permisos y requisitos en cada operación.
 
@@ -190,3 +246,7 @@ backend/.venv/Scripts/python -m coverage html --rcfile=backend/.coveragerc
 La medición del backend falla si la cobertura de líneas baja del 85%. El reporte HTML queda en `backend/htmlcov/index.html`. El alcance y los resultados verificados se documentan en `docs/COBERTURA_TESTING.md`.
 
 La API incluida usa MongoDB o SQLite.
+
+### Despliegue para la evaluación
+
+El repositorio describe la ejecución local; no incluye una configuración de publicación pública. Si la evaluación se presenta localmente, inicia frontend y backend por separado, comprueba `/api/salud` y explica que publicar el backend requiere configurar un servidor, sus variables secretas y una base de datos accesible desde ese entorno. No uses credenciales de demostración ni datos reales en una publicación pública.
