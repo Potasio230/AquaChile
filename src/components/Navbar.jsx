@@ -8,6 +8,7 @@ function Navbar({ variant = 'public' }) {
   const location = useLocation()
   const isHome = location.pathname === '/'
   const isApplicationForm = location.pathname === '/postulacion'
+  const isOffersPage = location.pathname.startsWith('/ofertas')
   const isInternal = variant === 'internal'
   const isLogin = ['/acceso-interno', '/administracion/acceso'].includes(location.pathname)
   let storedUser = null
@@ -37,7 +38,7 @@ function Navbar({ variant = 'public' }) {
   const headerClasses = [
     'site-header',
     navHidden ? 'hidden' : '',
-    (!isHome && !isApplicationForm) || isInternal ? 'solid' : '',
+    (!isHome && !isApplicationForm && !isOffersPage) || isInternal ? 'solid' : '',
     isInternal ? 'internal-nav' : '',
   ].filter(Boolean).join(' ')
 

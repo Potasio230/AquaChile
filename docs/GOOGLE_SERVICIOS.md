@@ -19,8 +19,10 @@ El título usa el código, no datos psicolaborales. La zona de presentación es 
 el formulario recibe la hora del dispositivo y transmite un instante ISO con zona.
 El ID de evento es determinista para evitar duplicados en reintentos.
 
-Esto no implementa el CRUD de ofertas, JWT ni IA de la rúbrica. La asociación a una
-oferta real sigue pendiente del módulo de ofertas; no se inventa un identificador.
+La plataforma también incluye ofertas laborales administradas por ADMIN, sesiones
+JWT por rol y herramientas Gemini descritas en el README principal y en
+`backend/README.md`. Cada postulación a una oferta publicada conserva su ID y una
+copia de los datos principales de esa oferta.
 
 ## Autorizar la cuenta del proyecto (una vez por entorno)
 
@@ -66,11 +68,11 @@ npm run build
 Las pruebas usan SQLite temporal y dobles de Google: NO prueban permisos reales,
 cuotas, entrega de correos ni la cuenta conectada. No alteran Atlas ni Drive.
 
-Validación de integración (3 de diciembre de 2026): 26 pruebas frontend aprobadas
-en 8 archivos, 16 pruebas backend aprobadas y compilación `npm run build` correcta.
-Se verificaron invitado y notificaciones en la petición Calendar, permisos internos,
-persistencia de la cita, carga/descarga Drive simulada, lectura de GridFS histórico
-y comportamiento sin autorización. La prueba real de OAuth y entrega sigue pendiente.
+Las suites automatizadas simulan Google: verifican el invitado y las notificaciones
+de Calendar, los permisos internos, la persistencia de la cita, la carga y descarga
+de Drive, la lectura de GridFS histórico y el comportamiento sin autorización. No
+demuestran que OAuth o la entrega de invitaciones funcionen con una cuenta real;
+esa prueba requiere autorizar Google en el entorno de ejecución.
 
 ## Verificación real (solo datos ficticios)
 
@@ -95,8 +97,9 @@ ese modo conserva el almacenamiento original y no cumple la carpeta de Drive.
 - Guardado en Google y BD no es una transacción distribuida; para producción faltan
   reconciliación automática y límites/antibot en el formulario público.
 - La validación comprueba extensión, tamaño y firma básica; no es un antivirus.
-- El login interno sigue siendo el de demostración del proyecto, con verificación
-  de roles internos añadida. No es JWT ni autoriza producción con datos reales.
+- El login interno emite JWT y la API comprueba firma, vencimiento y rol. Las cuentas
+  y claves de demostración documentadas son solo para el prototipo; no deben
+  publicarse como credenciales de un sistema con datos reales.
 - No se marca CITADO automáticamente: la respuesta de la API no demuestra que el
   candidato haya recibido o aceptado la invitación. El personal controla el estado.
 

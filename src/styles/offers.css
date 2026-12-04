@@ -1,9 +1,19 @@
-.offers-page { padding: 130px 24px 72px; min-height: 80vh; background: #f1f5f9; }
+.offers-page {
+  min-height: calc(100vh + 140px);
+  padding: 130px 24px 150px;
+  background:
+    linear-gradient(180deg, rgba(0, 25, 55, .38) 0%, rgba(0, 35, 75, .55) 100%),
+    url('../../assets/marForm.jpg') no-repeat center center / cover;
+  background-attachment: fixed;
+}
 .offers-shell { max-width: 1150px; margin: auto; }
 .offers-heading { margin: 24px 0 32px; }
-.offers-heading h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 12px 0; color: var(--navy); }
-.offers-heading p { color: var(--muted); font-size: 1.1rem; }
+.offers-heading .section-kicker { color: #7dd3fc; text-shadow: 0 2px 6px rgba(0,0,0,.65); }
+.offers-heading h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 12px 0; color: white; text-shadow: 0 2px 12px rgba(0,0,0,.55); }
+.offers-heading p { color: #e0f2fe; font-size: 1.1rem; text-shadow: 0 2px 8px rgba(0,0,0,.55); }
 .offers-filters { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-bottom: 24px; }
+.offers-filters .field { color: white; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.offers-count { color: white; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
 .offers-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .offer-card { background: white; border: 1px solid var(--line); border-radius: 12px; padding: 28px; box-shadow: 0 8px 24px #00336608; color: var(--navy); }
 .offer-card h2 { font-size: 1.5rem; margin: 8px 0 16px; }
@@ -25,7 +35,7 @@
 .offer-card button:disabled { opacity: .6; cursor: wait; }
 @media (max-width: 700px) {
   .offers-grid, .offers-filters, .offer-facts { grid-template-columns: 1fr; }
-  .offers-page { padding: 110px 16px 48px; }
+  .offers-page { min-height: calc(100vh + 100px); padding: 110px 16px 120px; background-attachment: scroll; }
   .offer-card { padding: 22px; }
   .admin-offer-row { align-items: flex-start; flex-direction: column; }
 }
