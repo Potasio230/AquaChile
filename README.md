@@ -28,7 +28,7 @@
 - Panel administrativo con métricas y administración de ofertas.
 - Acceso interno con JWT y permisos diferenciados para Administración y el equipo evaluador.
 - Flujo de evaluación con etapas ordenadas, resultado y observaciones de respaldo.
-- Formulario para registrar antecedentes del candidato, cargo, centro, localidad, turno, analista y fecha requerida.
+- Formulario público para registrar los antecedentes del candidato, el cargo, el centro, la localidad y el turno.
 - Validación del currículum en PDF o Word, con un tamaño máximo de 10 MB.
 - Almacenamiento persistente de postulaciones y CV en SQLite o MongoDB; Drive es una opción adicional que requiere OAuth.
 - Asistente Salmón conectado a Gemini y copiloto para análisis orientativo del CV y borradores STAR, siempre sujetos a revisión humana.

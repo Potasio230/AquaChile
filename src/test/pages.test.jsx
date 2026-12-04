@@ -123,7 +123,7 @@ describe('páginas y navegación', () => {
 
     expect(screen.getByText('Ingresa un RUT chileno válido.')).toBeVisible()
     expect(api.createApplication).not.toHaveBeenCalled()
-    expect(container.querySelectorAll('form')).toHaveLength(2)
+    expect(container.querySelectorAll('form')).toHaveLength(1)
   })
 
   it('muestra error de teléfono cuando el RUT ingresado es válido', () => {
@@ -155,18 +155,5 @@ describe('páginas y navegación', () => {
     expect(await screen.findByText(/Servidor desconectado/)).toBeVisible()
   })
 
-  it('valida y registra los datos internos del analista', async () => {
-    api.createAnalystRequest.mockResolvedValue({ mensaje: 'Datos internos guardados' })
-    const user = userEvent.setup()
-    render(<MemoryRouter><PostulacionPage /></MemoryRouter>)
-
-    fireEvent.submit(screen.getByRole('form', { name: 'Datos de la solicitud y del analista' }))
-    expect(screen.getByText('Ingresa el nombre y el correo del analista.')).toBeVisible()
-
-    await user.click(screen.getByRole('button', { name: /Candidato 1/ }))
-    fireEvent.submit(screen.getByRole('form', { name: 'Datos de la solicitud y del analista' }))
-    expect(await screen.findByText('Datos internos guardados')).toBeVisible()
-    expect(api.createAnalystRequest).toHaveBeenCalledOnce()
-  })
 })
 

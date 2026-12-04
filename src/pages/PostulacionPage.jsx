@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../services/api'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
-import { areas, cargos, centros, demoCandidates, familias, initialApplicationForm, localidades, turnos } from '../data/formOptions'
+import { cargos, centros, demoCandidates, initialApplicationForm, localidades } from '../data/formOptions'
 import { validateApplication } from '../utils/validation'
 
 const applicantFields = [
@@ -10,14 +10,9 @@ const applicantFields = [
   'localidad', 'observaciones', 'cv',
 ]
 
-const internalFields = [
-  'familiaCargo', 'area', 'turno', 'fechaInforme', 'analista', 'correoAnalista',
-]
-
 function PostulacionPage() {
   const [form, setForm] = useState(initialApplicationForm)
   const [applicantStatus, setApplicantStatus] = useState({ type: 'idle', message: '' })
-  const [analystStatus, setAnalystStatus] = useState({ type: 'idle', message: '' })
 
   const update = ({ target }) => {
     const value = target.type === 'file' ? target.files?.[0] ?? null : target.value
@@ -64,32 +59,6 @@ function PostulacionPage() {
       formElement.reset()
     } catch (error) {
       setApplicantStatus({ type: 'error', message: `${error.message}. Verifica que el servidor esté iniciado.` })
-    }
-  }
-
-  const handleAnalystSubmit = async (event) => {
-    event.preventDefault()
-    const formElement = event.currentTarget
-    if (!form.analista.trim() || !form.correoAnalista.trim()) {
-      setAnalystStatus({ type: 'error', message: 'Ingresa el nombre y el correo del analista.' })
-      return
-    }
-    setAnalystStatus({ type: 'loading', message: 'Registrando datos internos…' })
-
-    try {
-      const result = await api.createAnalystRequest({
-        familia_cargo: form.familiaCargo,
-        area: form.area,
-        turno: form.turno,
-        fecha_informe: form.fechaInforme,
-        analista: form.analista.trim(),
-        correo_analista: form.correoAnalista.trim(),
-      })
-      setAnalystStatus({ type: 'success', message: result.mensaje })
-      clearFields(internalFields)
-      formElement.reset()
-    } catch (error) {
-      setAnalystStatus({ type: 'error', message: `${error.message}. Verifica que el servidor esté iniciado.` })
     }
   }
 
@@ -180,56 +149,6 @@ function PostulacionPage() {
           <p><b>*</b> Campos obligatorios</p>
           <button className="submit-button" type="submit" disabled={applicantStatus.type === 'loading'}>
             {applicantStatus.type === 'loading' ? 'Enviando…' : 'Enviar solicitud'}
-          </button>
-        </div>
-      </form>
-
-      {/* Tarjeta 2: datos internos (solicitud + analista) */}
-      <div className="form-heading form-heading--spaced">
-        <span className="section-kicker">Solicitud interna</span>
-        <h2>Datos de la solicitud y del analista</h2>
-        <p>Cargo, plazos y responsable de la evaluación. Estos datos los completa el equipo de selección.</p>
-      </div>
-
-      <form onSubmit={handleAnalystSubmit} className="evaluation-form" aria-label="Datos de la solicitud y del analista">
-        <fieldset>
-          <legend><span>1</span> Datos de la solicitud</legend>
-          <div className="form-grid">
-            <FormField label="Familia de cargo" required>
-              <select name="familiaCargo" value={form.familiaCargo} onChange={update} required>
-                <option value="">Selecciona una opción</option>
-                {familias.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Área" required>
-              <select name="area" value={form.area} onChange={update} required>
-                <option value="">Selecciona una opción</option>
-                {areas.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Sistema de turno" required>
-              <select name="turno" value={form.turno} onChange={update} required>
-                <option value="">Selecciona una opción</option>
-                {turnos.map((item) => <option key={item}>{item}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Fecha requerida para el informe" name="fechaInforme" type="date" value={form.fechaInforme} onChange={update} required />
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend><span>2</span> Analista responsable</legend>
-          <div className="form-grid">
-            <FormField label="Nombre del analista" name="analista" value={form.analista} onChange={update} required />
-            <FormField label="Correo del analista" name="correoAnalista" type="email" value={form.correoAnalista} onChange={update} required />
-          </div>
-        </fieldset>
-
-        <FormStatus status={analystStatus} />
-        <div className="form-actions">
-          <p><b>*</b> Campos obligatorios</p>
-          <button className="submit-button" type="submit" disabled={analystStatus.type === 'loading'}>
-            {analystStatus.type === 'loading' ? 'Enviando…' : 'Enviar datos del analista'}
           </button>
         </div>
       </form>

@@ -23,7 +23,7 @@ ninguna, revisa el panel de Administración y publica una oferta de demostració
 
 1. Desde una oferta, selecciona **Postular**; también se puede abrir `/postulacion`
    para una solicitud general.
-2. Completa los antecedentes personales, cargo, centro, localidad, área y turno.
+2. Completa los antecedentes personales, cargo, centro, localidad y turno.
 3. Adjunta un CV PDF o Word de hasta 10 MB y envía el formulario.
 4. La API registra la solicitud y devuelve un código. El envío de correos depende
    de que Resend esté configurado; la solicitud puede guardarse aunque el correo
