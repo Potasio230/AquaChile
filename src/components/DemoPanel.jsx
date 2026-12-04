@@ -74,12 +74,24 @@ function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction 
   }
 
   const ensureAuthAndRun = async (fn, refreshEvent) => {
-    if (!sessionStorage.getItem('aquachile-token')) {
+    const loginDemo = async () => {
       const data = await api.login({ email: QUICK_ACCOUNTS[0].email, clave: QUICK_ACCOUNTS[0].clave })
       sessionStorage.setItem('aquachile-token', data.token)
       sessionStorage.setItem('aquachile-user', JSON.stringify(data.usuario))
     }
-    await fn()
+    if (!sessionStorage.getItem('aquachile-token')) {
+      await loginDemo()
+    }
+    try {
+      await fn()
+    } catch (error) {
+      if (/sesi[oó]n|iniciar/i.test(error.message)) {
+        await loginDemo()
+        await fn()
+      } else {
+        throw error
+      }
+    }
     if (refreshEvent) window.dispatchEvent(new Event(refreshEvent))
   }
 
