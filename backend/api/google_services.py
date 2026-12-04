@@ -93,6 +93,18 @@ def download_cv(reference):
     return google_request(f'https://www.googleapis.com/drive/v3/files/{quote(reference["file_id"], safe="")}?alt=media', binary=True)
 
 
+def build_google_calendar_url(summary, description, start, end, email):
+    fmt = lambda dt: dt.astimezone(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
+    params = (
+        f'action=TEMPLATE&text={quote(summary)}'
+        f'&dates={fmt(start)}/{fmt(end)}'
+        f'&details={quote(description)}'
+        f'&add={quote(email)}'
+        f'&ctz=America/Santiago'
+    )
+    return f'https://calendar.google.com/calendar/render?{params}'
+
+
 def calendar_event(record, start, duration):
     email = str(record.get('email', '')).strip()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
@@ -108,9 +120,18 @@ def calendar_event(record, start, duration):
     event_id = hashlib.sha256(('aquachile:' + record['codigo']).encode()).hexdigest()
     saved = record.get('calendar') or {}
     calendar_id = saved.get('calendar_id') or os.getenv('GOOGLE_CALENDAR_ID', 'primary')
+    summary = f'Entrevista AquaChile - {record["codigo"]}'
+    description = 'Entrevista del proyecto académico. No incluye CV ni evaluación psicolaboral.'
+    calendar_url = build_google_calendar_url(summary, description, start, end, email)
+
+    if os.getenv('CALENDAR_MODE', 'google').strip().lower() == 'local':
+        return {'event_id': event_id, 'calendar_id': 'local', 'invitado': email,
+                'inicio': start.isoformat(), 'fin': end.isoformat(),
+                'time_zone': 'America/Santiago', 'modo': 'local', 'google_calendar_url': calendar_url}
+
     url = f'https://www.googleapis.com/calendar/v3/calendars/{quote(calendar_id, safe="")}/events'
-    event = {'summary': f'Entrevista AquaChile - {record["codigo"]}',
-             'description': 'Entrevista del proyecto académico. No incluye CV ni evaluación psicolaboral.',
+    event = {'summary': summary,
+             'description': description,
              'visibility': 'private',
              'attendees': [{'email': email}],
              'start': {'dateTime': start.isoformat(), 'timeZone': 'America/Santiago'},
@@ -129,4 +150,5 @@ def calendar_event(record, start, duration):
     else:
         created = google_request(f'{url}/{event_id}?sendUpdates=all', 'PATCH', event)
     return {'event_id': created['id'], 'calendar_id': calendar_id, 'invitado': email,
-            'inicio': start.isoformat(), 'fin': end.isoformat(), 'time_zone': 'America/Santiago'}
+            'inicio': start.isoformat(), 'fin': end.isoformat(),
+            'time_zone': 'America/Santiago', 'google_calendar_url': calendar_url}
