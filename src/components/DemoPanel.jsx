@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useInRouterContext, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
 
 const QUICK_ACCOUNTS = [
@@ -7,12 +7,10 @@ const QUICK_ACCOUNTS = [
   { label: 'Psicólogo / Equipo', email: 'equipo@aquachile.demo', clave: '123456', home: '/gestion' },
 ]
 
-function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction }) {
+function DemoPanelInner({ isOpen: controlledOpen, onClose: controlledClose, onAction, path, navigate }) {
   const [internalOpen, setInternalOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
-  const location = useLocation()
-  const navigate = useNavigate()
 
   const isControlled = typeof controlledOpen === 'boolean'
   const isOpen = isControlled ? controlledOpen : internalOpen
@@ -95,7 +93,6 @@ function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction 
     if (refreshEvent) window.dispatchEvent(new Event(refreshEvent))
   }
 
-  const path = location.pathname
   const isOffersView = path.startsWith('/ofertas') || path.startsWith('/administracion/ofertas')
   const isGestionView = path.startsWith('/gestion')
 
@@ -197,12 +194,12 @@ function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction 
                 disabled={loading}
                 onClick={() => runAction(
                   () => (onAction ? onAction('seed') : ensureAuthAndRun(() => api.seedDemo(), 'aquachile:refresh-applications')),
-                  'Candidatos demo cargados correctamente.',
+                  '✓ 4 postulaciones cargadas',
                 )}
               >
                 <span className="demo-btn-icon">📥</span>
                 <div>
-                  <strong>Cargar candidatos demo</strong>
+                  <strong>Cargar 4 postulaciones de prueba</strong>
                   <span>Puebla la bandeja con postulantes AquaChile.</span>
                 </div>
               </button>
@@ -217,8 +214,8 @@ function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction 
               >
                 <span className="demo-btn-icon">⚡</span>
                 <div>
-                  <strong>Simular 1 postulación nueva</strong>
-                  <span>Inyecta un postulante en vivo.</span>
+                  <strong>Simular postulación en vivo</strong>
+                  <span>Inyecta un postulante nuevo al instante.</span>
                 </div>
               </button>
               <button
@@ -246,6 +243,18 @@ function DemoPanel({ isOpen: controlledOpen, onClose: controlledClose, onAction 
       </div>
     </div>
   )
+}
+
+function DemoPanelWithRouter(props) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  return <DemoPanelInner {...props} path={location.pathname} navigate={navigate} />
+}
+
+function DemoPanel(props) {
+  const inRouter = useInRouterContext()
+  if (inRouter) return <DemoPanelWithRouter {...props} />
+  return <DemoPanelInner {...props} path={window.location.pathname} navigate={() => {}} />
 }
 
 export default DemoPanel
