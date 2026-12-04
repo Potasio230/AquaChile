@@ -1144,3 +1144,23 @@ td small { display: block; margin-top: 4px; color: #718398; }
 }
 
 
+
+/* === Rediseño Agenda de Entrevistas === */
+.interview-scheduler { display: flex; flex-direction: column; gap: 16px; }
+.scheduler-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.scheduler-head h2 { margin: 4px 0 0; }
+.scheduler-pill { padding: 6px 12px; border-radius: 999px; font-size: .82rem; font-weight: 700; background: #e2e8f0; color: #334155; }
+.scheduler-pill.scheduled { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+.scheduler-recipient { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; background: #f8fafc; border: 1px solid var(--line); font-size: .92rem; width: fit-content; }
+.scheduler-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: 10px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; }
+.scheduler-summary-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.scheduler-presets { display: flex; flex-direction: column; gap: 8px; }
+.scheduler-presets-label { font-size: .85rem; font-weight: 600; color: var(--muted); }
+.scheduler-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.scheduler-chip { padding: 6px 12px; border-radius: 999px; border: 1px solid #cbd5e1; background: #fff; color: var(--navy); font-size: .84rem; font-weight: 600; cursor: pointer; transition: all .15s ease; }
+.scheduler-chip:hover:not(:disabled) { border-color: var(--teal); background: #f0fdfa; }
+.scheduler-chip.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+.scheduler-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: start; }
+.scheduler-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.scheduler-privacy { color: var(--muted); font-size: .82rem; }
+@media (max-width: 700px) { .scheduler-grid { grid-template-columns: 1fr; } }
