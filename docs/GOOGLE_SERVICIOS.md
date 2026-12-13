@@ -86,7 +86,8 @@ la API con recepción del correo. Esta comprobación real queda pendiente hasta 
 
 Sin credenciales, Drive devuelve un error y no cambia silenciosamente a GridFS.
 Por compatibilidad, el valor predeterminado y la plantilla usan `CV_STORAGE=legacy`;
-ese modo conserva el almacenamiento original y no cumple la carpeta de Drive.
+ese modo guarda cada CV en una carpeta local privada por postulación,
+`backend/uploads/{nombre}-{codigo}/cv.pdf` (o `.docx`), sin usar Google Drive.
 
 ## Fallos y límites
 

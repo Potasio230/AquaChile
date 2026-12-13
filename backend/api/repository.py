@@ -16,6 +16,16 @@ from .workflow import transition_error
 from .offers import SQLiteOffers, MongoOffers
 
 
+_INVALID_FOLDER_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def cv_folder_name(name, code):
+    """Carpeta legible y segura: nombre del postulante más el código único."""
+    safe_name = _INVALID_FOLDER_CHARS.sub(" ", (name or "").strip())
+    safe_name = re.sub(r"\s+", " ", safe_name).strip(" ._")[:60].strip(" ._")
+    return f"{safe_name}-{code}" if safe_name else code
+
+
 class SQLiteRepository(SQLiteOffers):
     name = "sqlite-local"
 
@@ -42,11 +52,11 @@ class SQLiteRepository(SQLiteOffers):
                 db.commit()
             return {key: user[key] for key in ("id_usuario", "nombre", "email", "rol")}
 
-    def save_cv(self, code, filename, content_type, content):
+    def save_cv(self, code, filename, content_type, content, candidate_name=None):
         extension = Path(filename).suffix.lower()
-        upload_dir = BASE_DIR / "uploads"
+        upload_dir = BASE_DIR / "uploads" / cv_folder_name(candidate_name, code)
         upload_dir.mkdir(parents=True, exist_ok=True)
-        destination = upload_dir / f"{code}{extension}"
+        destination = upload_dir / f"cv{extension}"
         destination.write_bytes(content)
         return str(destination)
 
@@ -375,7 +385,7 @@ class MongoRepository(MongoOffers):
         public_user.pop("clave", None)
         return public_user
 
-    def save_cv(self, code, filename, content_type, content):
+    def save_cv(self, code, filename, content_type, content, candidate_name=None):
         file_id = self.files.put(content, filename=filename, content_type=content_type, codigo=code)
         return str(file_id)
 

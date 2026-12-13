@@ -125,7 +125,7 @@ El repositorio incluye plantillas HTML para los mensajes previstos en el flujo:
 - **Backend incluido:** FastAPI / Python, con MongoDB Atlas o SQLite local.
 - **Seguridad interna:** JWT firmado con HS256, vencimiento de una hora y permisos por rol validados en la API.
 - **Notificaciones:** el backend envía confirmación HTML al candidato y aviso al analista con el CV adjunto mediante Resend.
-- **Documentos:** carga y descarga autenticada de CVs mediante GridFS en MongoDB o carpetas privadas de Google Drive al activar `CV_STORAGE=drive`.
+- **Documentos:** carga y descarga autenticada de CVs en una carpeta por postulación (`backend/uploads/{nombre}-{codigo}/cv.pdf`) en modo local, GridFS en MongoDB o carpetas privadas de Google Drive al activar `CV_STORAGE=drive`.
 - **Entrevistas:** Google Calendar desde la ficha interna, con invitación al correo del postulante y reprogramación. Requiere autorización OAuth del backend; consulta [configuración y prueba de Google](docs/GOOGLE_SERVICIOS.md).
 - **IA:** API Gemini para orientar postulantes, generar preguntas STAR a partir del CV y preparar borradores de informes. Requiere `GEMINI_API_KEY`; no toma decisiones automáticamente.
 

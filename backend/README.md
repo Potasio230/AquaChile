@@ -117,8 +117,9 @@ si una persona es apta. El equipo debe revisar y confirmar cada resultado.
 Las pruebas sustituyen las llamadas a Gemini, así que no consumen cuota ni envían
 documentos al proveedor.
 
-En modo SQLite los datos se crean en `backend/data/aquachile.db` y los CV en
-`backend/uploads/`. Estos archivos están excluidos de Git.
+En modo SQLite los datos se crean en `backend/data/aquachile.db` y cada CV en una
+carpeta por postulación: `backend/uploads/{nombre-postulante}-{codigo}/cv.pdf`
+(o `.docx`). Estos archivos están excluidos de Git.
 
 ## Envío de correos
 

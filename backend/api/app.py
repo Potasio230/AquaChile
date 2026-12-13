@@ -203,7 +203,7 @@ def create_application(
     if storage not in {'drive', 'legacy'}:
         raise HTTPException(503, 'CV_STORAGE debe ser drive o legacy')
     cv_reference = (google_services.upload_cv(code, nombre.strip(), filename, mime, content)
-                    if storage == 'drive' else repository.save_cv(code, filename, mime, content))
+                    if storage == 'drive' else repository.save_cv(code, filename, mime, content, nombre.strip()))
     record = {
         "codigo": code,
         "rut": rut.strip(),

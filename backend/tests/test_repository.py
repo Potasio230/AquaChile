@@ -43,7 +43,8 @@ class SQLiteRepositoryTests(unittest.TestCase):
         self.assertIsNone(self.repository.authenticate("missing@example.test", "password"))
 
     def test_guarda_cv_postulacion_historial_y_actualiza_resumen(self):
-        saved_path = self.repository.save_cv("AQ-TEST-001", "CV.PDF", "application/pdf", b"pdf contents")
+        saved_path = self.repository.save_cv("AQ-TEST-001", "CV.PDF", "application/pdf", b"pdf contents", "Camila Soto")
+        self.assertEqual(Path(saved_path), self.root / "uploads" / "Camila Soto-AQ-TEST-001" / "cv.pdf")
         record = self.application_record()
         record["cv_referencia"] = saved_path
         application_id = self.repository.create_application(record)
@@ -66,6 +67,12 @@ class SQLiteRepositoryTests(unittest.TestCase):
             (None, "POSTULADO"), ("POSTULADO", "EN_REVISION"), ("EN_REVISION", "CITADO"),
             ("CITADO", "EVALUADO"), ("EVALUADO", "APTO"),
         ])
+
+    def test_carpeta_cv_sanea_el_nombre_y_usa_el_codigo_si_falta(self):
+        saved = self.repository.save_cv("AQ-TEST-002", "cv.docx", "application/msword", b"docx", "  Ana / María: <Río>  ")
+        self.assertEqual(Path(saved), self.root / "uploads" / "Ana María Río-AQ-TEST-002" / "cv.docx")
+        fallback = self.repository.save_cv("AQ-TEST-003", "cv.pdf", "application/pdf", b"pdf")
+        self.assertEqual(Path(fallback), self.root / "uploads" / "AQ-TEST-003" / "cv.pdf")
 
     def test_maneja_identificadores_ausentes_archivos_y_solicitudes_internas(self):
         self.assertIsNone(self.repository.get_application("no-numerico"))
