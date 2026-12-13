@@ -7,6 +7,7 @@ const NOTA_DEMO_MODISMOS =
   'al protocolo de corte junto a los cabros de la cuadrilla y aperraron hasta estabilizar la faena sin afectar la bioseguridad.'
 
 export default function AiCopilotPanel({ application, onApplyDraft }) {
+  const applicationId = application?.id ?? application?.id_postulacion
   const [activeTab, setActiveTab] = useState('cv')
   const [cvLoading, setCvLoading] = useState(false)
   const [cvError, setCvError] = useState('')
@@ -23,7 +24,7 @@ export default function AiCopilotPanel({ application, onApplyDraft }) {
     setCvLoading(true)
     setCvError('')
     try {
-      const data = await llm.analizarCandidatoCV(application.id)
+      const data = await llm.analizarCandidatoCV(applicationId)
       setCvResult(data)
     } catch (err) {
       setCvError(err.message)
@@ -55,7 +56,7 @@ export default function AiCopilotPanel({ application, onApplyDraft }) {
     setStarError('')
     setDraftApplied(false)
     try {
-      const data = await llm.redactarInformeSTAR(application.id, notas)
+      const data = await llm.redactarInformeSTAR(applicationId, notas)
       setStarResult(data)
     } catch (err) {
       setStarError(err.message)

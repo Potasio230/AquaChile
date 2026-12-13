@@ -5,6 +5,7 @@ import { api } from '../services/api'
 import { validateApplication } from '../utils/validation'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
+import DataPrivacyNotice from '../components/DataPrivacyNotice'
 import '../styles/offers.css'
 
 const empty = { nombre: '', identificador: '', email: '', telefono: '', observaciones: '', cv: null }
@@ -47,6 +48,7 @@ function OfferApplication({ offer }) {
       <FormField label="Currículum" name="cv" type="file" accept=".pdf,.doc,.docx" onChange={update} required hint="PDF o Word, máximo 10 MB. No incluyas datos sensibles reales." />
     </div></fieldset>
     <FormStatus status={status} /><button className="submit-button" disabled={busy}>{busy ? 'Enviando…' : 'Enviar postulación'}</button>
+    <DataPrivacyNotice />
   </form>
 }
 
@@ -70,6 +72,7 @@ export default function OfertaPage({ apply = false }) {
         <dl className="offer-facts">{[['Instalación', offer.centro_trabajo], ['Área', offer.area], ['Turno', offer.turno], ['Vacantes', offer.cupos], ['Sueldo o rango salarial', offer.sueldo], ['Publicación', offer.fecha_publicacion ? new Date(offer.fecha_publicacion).toLocaleDateString('es-CL') : '—']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
         {[['Descripción', 'descripcion'], ['Funciones principales', 'funciones'], ['Requisitos', 'requisitos'], ['Beneficios', 'beneficios']].map(([label, key]) => <section className="offer-description" key={key}><h2>{label}</h2><p>{offer[key]}</p></section>)}
         <Link className="submit-button" to={`/ofertas/${id}/postular`}>Postular a esta oferta</Link>
+        <DataPrivacyNotice />
       </article>}
     </>}
   </div></section>

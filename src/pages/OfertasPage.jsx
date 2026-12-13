@@ -4,6 +4,7 @@ import { offersApi } from '../services/offers'
 import { cargos, familias, localidades } from '../data/formOptions'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
+import DataPrivacyNotice from '../components/DataPrivacyNotice'
 import '../styles/offers.css'
 
 export default function OfertasPage() {
@@ -71,6 +72,7 @@ export default function OfertasPage() {
             <Link className="primary-button" to={`/ofertas/${offer.id}`}>Ver oferta y postular</Link>
           </article>)}
         </div>
+        <DataPrivacyNotice className="offers-privacy" />
       </div>
     </section>
   )

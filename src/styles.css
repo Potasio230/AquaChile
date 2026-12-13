@@ -179,6 +179,15 @@ legend span { display: inline-grid; place-items: center; width: 32px; height: 32
 .form-status.loading { color: #004d55; background: #e5f2f2; }
 .form-actions { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
 .form-actions p { color: #455a5e; font-size: .9rem; }
+.data-privacy-notice {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid #dbe7e4;
+  color: #455a5e;
+  font-size: .82rem;
+  line-height: 1.6;
+}
+.data-privacy-notice strong { color: #004d55; }
 .submit-button:disabled { opacity: .65; cursor: wait; }
 footer { min-height: 145px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px clamp(24px,7vw,110px); background: var(--dark); color: rgba(255,255,255,.72); text-align: center; }
 footer img { width: 145px; filter: brightness(0) invert(1); }

@@ -65,6 +65,26 @@ describe('Servicio LLM y Copiloto IA', () => {
     await user.click(screen.getByRole('button', { name: /Aplicar borrador/i }))
     expect(onApplyDraft).toHaveBeenCalledWith(expect.objectContaining({ nota_evaluacion: 'Candidato demuestra alta resiliencia.' }))
   })
+
+  it('usa id_postulacion cuando el backend SQLite no devuelve id', async () => {
+    const user = userEvent.setup()
+    const analyze = vi.spyOn(llm, 'analizarCandidatoCV').mockResolvedValue({
+      resumen_perfil: 'Perfil de prueba',
+      fortalezas: [],
+      alertas: [],
+      preguntas_star: [],
+    })
+
+    render(
+      <AiCopilotPanel
+        application={{ id_postulacion: '42', cargo: 'Operario', cv_nombre: 'cv.pdf', turno: '14x14' }}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: /Analizar CV/i }))
+    await waitFor(() => expect(analyze).toHaveBeenCalledWith('42'))
+    expect(await screen.findByText('Perfil de prueba')).toBeVisible()
+  })
 })
 
 describe('DemoPanel global (Alt+Q)', () => {

@@ -119,6 +119,7 @@ describe('páginas y navegación', () => {
 
   it('valida los datos del postulante antes de llamar al backend', () => {
     const { container } = render(<MemoryRouter><PostulacionPage /></MemoryRouter>)
+    expect(screen.getByRole('complementary', { name: /protección de datos/i })).toBeVisible()
     fireEvent.submit(screen.getByRole('form', { name: 'Datos del postulante' }))
 
     expect(screen.getByText('Ingresa un RUT chileno válido.')).toBeVisible()

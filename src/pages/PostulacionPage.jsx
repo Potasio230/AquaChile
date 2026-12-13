@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../services/api'
 import FormField from '../components/FormField'
 import FormStatus from '../components/FormStatus'
+import DataPrivacyNotice from '../components/DataPrivacyNotice'
 import { cargos, centros, demoCandidates, initialApplicationForm, localidades } from '../data/formOptions'
 import { validateApplication } from '../utils/validation'
 
@@ -151,6 +152,7 @@ function PostulacionPage() {
             {applicantStatus.type === 'loading' ? 'Enviando…' : 'Enviar solicitud'}
           </button>
         </div>
+        <DataPrivacyNotice />
       </form>
     </section>
   )

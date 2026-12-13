@@ -33,6 +33,14 @@
 .admin-offer-row .offer-actions { margin: 0; }
 .offer-editor { scroll-margin-top: 100px; }
 .offer-card button:disabled { opacity: .6; cursor: wait; }
+.data-privacy-notice.offers-privacy {
+  margin-top: 28px;
+  border-top: 1px solid rgba(255, 255, 255, .35);
+  color: #e0f2fe;
+  font-size: .85rem;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, .6);
+}
+.data-privacy-notice.offers-privacy strong { color: #fff; }
 @media (max-width: 700px) {
   .offers-grid, .offers-filters, .offer-facts { grid-template-columns: 1fr; }
   .offers-page { min-height: calc(100vh + 100px); padding: 110px 16px 120px; background-attachment: scroll; }
