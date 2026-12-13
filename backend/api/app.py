@@ -382,7 +382,10 @@ def ia_analizar_candidato(application_id: str, authorization: str | None = Heade
     record = repository.get_application(application_id)
     if not record:
         raise HTTPException(status_code=404, detail="Postulación no encontrada")
-    cv_file = repository.get_cv(application_id)
+    try:
+        cv_file = repository.get_cv(application_id)
+    except Exception:
+        cv_file = None
     try:
         return analizar_candidato_cv(record, cv_file)
     except AIServiceError as error:

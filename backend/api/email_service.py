@@ -2,8 +2,10 @@ import base64
 import json
 import logging
 import os
+import smtplib
 import urllib.error
 import urllib.request
+from email.message import EmailMessage
 from html import escape
 from pathlib import Path
 
@@ -15,12 +17,42 @@ RESEND_API_URL = "https://api.resend.com/emails"
 RESEND_USER_AGENT = "AquaChile/1.0"
 
 
+def _smtp_config():
+    host = os.getenv("SMTP_HOST", "").strip()
+    user = os.getenv("SMTP_USER", "").strip()
+    password = os.getenv("SMTP_PASSWORD", "").strip()
+    if not host or not user or not password:
+        return None
+    try:
+        port = int(os.getenv("SMTP_PORT", "587"))
+    except ValueError:
+        port = 587
+    sender = os.getenv("SMTP_FROM", user).strip() or user
+    security = os.getenv("SMTP_SECURITY", "starttls").strip().lower()
+    try:
+        timeout = float(os.getenv("SMTP_TIMEOUT_SECONDS", "10"))
+    except ValueError:
+        timeout = 10.0
+    return {
+        "host": host,
+        "port": port,
+        "user": user,
+        "password": password,
+        "sender": sender,
+        "security": security,
+        "timeout": timeout,
+    }
+
+
 def _config():
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     sender = os.getenv("RESEND_FROM", "AquaChile <onboarding@resend.dev>").strip()
-    if not api_key or not sender:
-        return None
-    return api_key, sender
+    if api_key and sender:
+        return api_key, sender
+    smtp_cfg = _smtp_config()
+    if smtp_cfg:
+        return "smtp", smtp_cfg
+    return None
 
 
 def _render_template(filename, values):
@@ -30,8 +62,45 @@ def _render_template(filename, values):
     return content
 
 
+def _send_via_smtp(smtp_cfg, recipient, subject, html_body, text_body, attachment=None):
+    """Envía un correo HTML (con adjunto opcional) mediante SMTP."""
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = smtp_cfg["sender"]
+    message["To"] = recipient
+    message.set_content(text_body)
+    message.add_alternative(html_body, subtype="html")
+
+    if attachment:
+        filename, content_type, content = attachment
+        mime = (content_type or "application/octet-stream").split("/", 1)
+        maintype = mime[0] if len(mime) == 2 else "application"
+        subtype = mime[1] if len(mime) == 2 else "octet-stream"
+        message.add_attachment(
+            content,
+            maintype=maintype,
+            subtype=subtype,
+            filename=Path(filename).name,
+        )
+
+    if smtp_cfg["security"] == "ssl":
+        with smtplib.SMTP_SSL(smtp_cfg["host"], smtp_cfg["port"], timeout=smtp_cfg["timeout"]) as server:
+            server.login(smtp_cfg["user"], smtp_cfg["password"])
+            server.send_message(message)
+    else:
+        with smtplib.SMTP(smtp_cfg["host"], smtp_cfg["port"], timeout=smtp_cfg["timeout"]) as server:
+            if smtp_cfg["security"] == "starttls":
+                server.starttls()
+            server.login(smtp_cfg["user"], smtp_cfg["password"])
+            server.send_message(message)
+
+
 def _send_email(config, recipient, subject, html_body, text_body, attachment=None):
-    """Envía un correo usando la API REST de Resend."""
+    """Envía un correo usando Resend API o SMTP (con fallback automático si Resend devuelve 403)."""
+    if config[0] == "smtp":
+        _send_via_smtp(config[1], recipient, subject, html_body, text_body, attachment)
+        return
+
     api_key, sender = config
     payload = {
         "from": sender,
@@ -64,6 +133,12 @@ def _send_email(config, recipient, subject, html_body, text_body, attachment=Non
             response.read()
     except urllib.error.HTTPError as error:
         detail = error.read().decode("utf-8", errors="replace")[:300]
+        if error.code == 403:
+            smtp_cfg = _smtp_config()
+            if smtp_cfg:
+                logger.info("Resend devolvió 403 para %s; usando respaldo SMTP.", recipient)
+                _send_via_smtp(smtp_cfg, recipient, subject, html_body, text_body, attachment)
+                return
         raise OSError(f"Resend {error.code}: {detail}") from error
 
 
@@ -71,7 +146,7 @@ def send_test_notification():
     """Envía el correo de prueba del botón del home con la config del servidor."""
     config = _config()
     if not config:
-        return {"estado": "no_configurado", "detalle": "Configura RESEND_API_KEY y RESEND_FROM en .env"}
+        return {"estado": "no_configurado", "detalle": "Configura RESEND_API_KEY/RESEND_FROM o SMTP en .env"}
 
     recipient = os.getenv("CORREO_PRUEBA", "").strip()
     if not recipient:
@@ -104,6 +179,9 @@ def send_application_notifications(record, cv_content, cv_content_type=None):
 
     portal_url = os.getenv("PUBLIC_APP_URL", "http://localhost:5173").rstrip("/")
     dashboard_url = os.getenv("INTERNAL_APP_URL", "http://localhost:5173").rstrip("/")
+    analyst_email = (record.get("correo_analista") or os.getenv("ANALYST_NOTIFICATION_EMAIL", "")).strip()
+    analyst_name = (record.get("analista") or "Equipo de Selección AquaChile").strip()
+
     candidate_values = {
         "nombre": record["nombre_completo"],
         "codigo_solicitud": record["codigo"],
@@ -114,7 +192,7 @@ def send_application_notifications(record, cv_content, cv_content_type=None):
         "url_portal": portal_url,
     }
     analyst_values = {
-        "analista": record["analista"],
+        "analista": analyst_name,
         "nombre": record["nombre_completo"],
         "identificador": record["rut"],
         "cargo": record["cargo"],
@@ -138,11 +216,11 @@ def send_application_notifications(record, cv_content, cv_content_type=None):
             None,
         ),
     ]
-    if record.get("correo_analista"):
+    if analyst_email:
         notifications.append(
             (
                 "analista",
-                record["correo_analista"],
+                analyst_email,
                 f"Nueva postulación · {record['codigo']}",
                 "email_analista.html",
                 analyst_values,

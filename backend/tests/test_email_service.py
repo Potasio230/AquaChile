@@ -27,9 +27,17 @@ RECORD = {
 CONFIG = ("re_test", "AquaChile <onboarding@resend.dev>")
 
 
+NO_SMTP_ENV = {
+    "SMTP_HOST": "",
+    "SMTP_USER": "",
+    "SMTP_PASSWORD": "",
+    "ANALYST_NOTIFICATION_EMAIL": "",
+}
+
+
 class ResendNotificationTests(unittest.TestCase):
     def test_sin_api_key_no_intenta_enviar(self):
-        with patch.dict(os.environ, {"RESEND_API_KEY": "", "RESEND_FROM": ""}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "", "RESEND_FROM": ""}):
             with patch.object(email_service, "_send_email") as send:
                 result = email_service.send_application_notifications(RECORD, b"cv")
 
@@ -37,7 +45,7 @@ class ResendNotificationTests(unittest.TestCase):
         send.assert_not_called()
 
     def test_envia_candidato_y_analista_con_adjunto(self):
-        with patch.dict(os.environ, {"RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
             with patch.object(email_service, "_send_email") as send:
                 result = email_service.send_application_notifications(RECORD, b"contenido cv", "application/pdf")
 
@@ -55,7 +63,7 @@ class ResendNotificationTests(unittest.TestCase):
         self.assertEqual(analyst[5], ("CV_Carlos.pdf", "application/pdf", b"contenido cv"))
 
     def test_fallo_de_envio_no_se_reporta_como_enviado(self):
-        with patch.dict(os.environ, {"RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
             with patch.object(email_service, "_send_email", side_effect=OSError("403 Forbidden")):
                 result = email_service.send_application_notifications(RECORD, b"cv")
 
@@ -64,7 +72,7 @@ class ResendNotificationTests(unittest.TestCase):
         self.assertFalse(result["analista"])
 
     def test_un_envio_fallido_se_reporta_como_parcial(self):
-        with patch.dict(os.environ, {"RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
             with patch.object(email_service, "_send_email", side_effect=[OSError("403"), None]):
                 result = email_service.send_application_notifications(RECORD, b"cv")
 
@@ -74,7 +82,7 @@ class ResendNotificationTests(unittest.TestCase):
 
     def test_sin_correo_de_analista_solo_envia_al_candidato(self):
         record = {**RECORD, "correo_analista": ""}
-        with patch.dict(os.environ, {"RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "re_test", "RESEND_FROM": CONFIG[1]}):
             with patch.object(email_service, "_send_email") as send:
                 result = email_service.send_application_notifications(record, b"cv")
 
@@ -83,8 +91,26 @@ class ResendNotificationTests(unittest.TestCase):
         self.assertFalse(result["analista"])
         send.assert_called_once()
 
+    def test_usa_correo_analista_por_defecto_si_no_viene_en_formulario(self):
+        record = {**RECORD, "correo_analista": "", "analista": ""}
+        env = {
+            **NO_SMTP_ENV,
+            "RESEND_API_KEY": "re_test",
+            "RESEND_FROM": CONFIG[1],
+            "ANALYST_NOTIFICATION_EMAIL": "aquachileduoc@gmail.com",
+        }
+        with patch.dict(os.environ, env):
+            with patch.object(email_service, "_send_email") as send:
+                result = email_service.send_application_notifications(record, b"cv", "application/pdf")
+
+        self.assertEqual(result["estado"], "enviado")
+        self.assertTrue(result["candidato"])
+        self.assertTrue(result["analista"])
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(send.call_args_list[1].args[1], "aquachileduoc@gmail.com")
+
     def test_payload_resend_incluye_adjunto_en_base64(self):
-        with patch.dict(os.environ, {"RESEND_TIMEOUT_SECONDS": "10"}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_TIMEOUT_SECONDS": "10"}):
             with patch.object(email_service.urllib.request, "urlopen") as urlopen:
                 email_service._send_email(
                     CONFIG,
@@ -114,15 +140,51 @@ class ResendNotificationTests(unittest.TestCase):
             email_service.RESEND_API_URL, 403, "Forbidden", {}, None
         )
         error.read = lambda: b'{"message":"dominio no verificado"}'
-        with patch.dict(os.environ, {"RESEND_TIMEOUT_SECONDS": "10"}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_TIMEOUT_SECONDS": "10"}):
             with patch.object(email_service.urllib.request, "urlopen", side_effect=error):
                 with self.assertRaisesRegex(OSError, "403.*dominio no verificado"):
                     email_service._send_email(CONFIG, "a@example.test", "Prueba", "<p>ok</p>", "ok")
 
+    def test_resend_403_hace_fallback_automatico_a_smtp(self):
+        error = email_service.urllib.error.HTTPError(
+            email_service.RESEND_API_URL, 403, "Forbidden", {}, None
+        )
+        error.read = lambda: b'{"message":"only send testing emails to your own email"}'
+        smtp_env = {
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_USER": "aquachileduoc@gmail.com",
+            "SMTP_PASSWORD": "secret",
+            "RESEND_TIMEOUT_SECONDS": "10",
+        }
+        with patch.dict(os.environ, smtp_env):
+            with patch.object(email_service.urllib.request, "urlopen", side_effect=error):
+                with patch.object(email_service, "_send_via_smtp") as send_smtp:
+                    email_service._send_email(CONFIG, "candidato@gmail.com", "Prueba", "<p>ok</p>", "ok")
+
+        send_smtp.assert_called_once()
+        self.assertEqual(send_smtp.call_args.args[1], "candidato@gmail.com")
+
+    def test_config_usa_smtp_cuando_no_hay_resend(self):
+        smtp_env = {
+            "RESEND_API_KEY": "",
+            "RESEND_FROM": "",
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_USER": "aquachileduoc@gmail.com",
+            "SMTP_PASSWORD": "secret",
+        }
+        with patch.dict(os.environ, smtp_env):
+            cfg = email_service._config()
+
+        self.assertIsNotNone(cfg)
+        self.assertEqual(cfg[0], "smtp")
+        self.assertEqual(cfg[1]["user"], "aquachileduoc@gmail.com")
+
 
 class ResendTestNotificationTests(unittest.TestCase):
     def test_sin_configuracion_no_intenta_enviar_correo_de_prueba(self):
-        with patch.dict(os.environ, {"RESEND_API_KEY": "", "RESEND_FROM": "", "CORREO_PRUEBA": ""}):
+        with patch.dict(os.environ, {**NO_SMTP_ENV, "RESEND_API_KEY": "", "RESEND_FROM": "", "CORREO_PRUEBA": ""}):
             with patch.object(email_service, "_send_email") as send:
                 result = email_service.send_test_notification()
 
@@ -131,6 +193,7 @@ class ResendTestNotificationTests(unittest.TestCase):
 
     def test_envia_correo_de_prueba_al_destinatario_configurado(self):
         entorno = {
+            **NO_SMTP_ENV,
             "RESEND_API_KEY": "re_test",
             "RESEND_FROM": CONFIG[1],
             "CORREO_PRUEBA": "aquachileduoc@gmail.com",
@@ -146,6 +209,7 @@ class ResendTestNotificationTests(unittest.TestCase):
 
     def test_sin_destinatario_no_intenta_enviar(self):
         entorno = {
+            **NO_SMTP_ENV,
             "RESEND_API_KEY": "re_test",
             "RESEND_FROM": CONFIG[1],
             "CORREO_PRUEBA": "",
@@ -159,6 +223,7 @@ class ResendTestNotificationTests(unittest.TestCase):
 
     def test_fallo_del_correo_de_prueba_devuelve_detalle(self):
         entorno = {
+            **NO_SMTP_ENV,
             "RESEND_API_KEY": "re_test",
             "RESEND_FROM": CONFIG[1],
             "CORREO_PRUEBA": "aquachileduoc@gmail.com",
