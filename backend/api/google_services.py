@@ -105,10 +105,13 @@ def build_google_calendar_url(summary, description, start, end, email):
     return f'https://calendar.google.com/calendar/render?{params}'
 
 
-def calendar_event(record, start, duration):
+def calendar_event(record, start, duration, evaluator_email=None):
     email = str(record.get('email', '')).strip()
     if not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email):
         raise HTTPException(422, 'La postulación necesita un correo válido para enviar la invitación.')
+    if evaluator_email is not None and not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', evaluator_email.strip()):
+        raise HTTPException(422, 'Indica un correo válido del evaluador.')
+    participants = list(dict.fromkeys([email.lower()] + ([evaluator_email.strip().lower()] if evaluator_email else [])))
     if start.tzinfo is None:
         raise HTTPException(422, 'La fecha debe incluir zona horaria.')
     if not 15 <= duration <= 180 or start <= datetime.now(timezone.utc):
@@ -119,7 +122,7 @@ def calendar_event(record, start, duration):
     # One interview per application: stable ID makes retries/reprogramming idempotent.
     event_id = hashlib.sha256(('aquachile:' + record['codigo']).encode()).hexdigest()
     saved = record.get('calendar') or {}
-    calendar_id = saved.get('calendar_id') or os.getenv('GOOGLE_CALENDAR_ID', 'primary')
+    calendar_id = (saved.get('calendar_id') if saved.get('calendar_id') != 'local' else None) or os.getenv('GOOGLE_CALENDAR_ID', 'primary')
     summary = f'Entrevista AquaChile - {record["codigo"]}'
     description = 'Entrevista del proyecto académico. No incluye CV ni evaluación psicolaboral.'
     calendar_url = build_google_calendar_url(summary, description, start, end, email)
@@ -127,28 +130,66 @@ def calendar_event(record, start, duration):
     if os.getenv('CALENDAR_MODE', 'google').strip().lower() == 'local':
         return {'event_id': event_id, 'calendar_id': 'local', 'invitado': email,
                 'inicio': start.isoformat(), 'fin': end.isoformat(),
-                'time_zone': 'America/Santiago', 'modo': 'local', 'google_calendar_url': calendar_url}
+                'time_zone': 'America/Santiago', 'modo': 'local', 'estado': 'local',
+                'evaluador_email': evaluator_email, 'participantes': participants,
+                'meet_estado': 'no_disponible', 'google_calendar_url': calendar_url}
 
     url = f'https://www.googleapis.com/calendar/v3/calendars/{quote(calendar_id, safe="")}/events'
     event = {'summary': summary,
              'description': description,
              'visibility': 'private',
-             'attendees': [{'email': email}],
+             'attendees': [{'email': address} for address in participants],
              'start': {'dateTime': start.isoformat(), 'timeZone': 'America/Santiago'},
              'end': {'dateTime': end.isoformat(), 'timeZone': 'America/Santiago'}}
     try:
-        google_request(f'{url}/{event_id}')
+        existing = google_request(f'{url}/{event_id}')
     except HTTPException as error:
         if getattr(error, 'google_status', None) != 404:
             raise
         try:
-            created = google_request(f'{url}?sendUpdates=all', 'POST', {**event, 'id': event_id})
+            created = google_request(f'{url}?sendUpdates=all&conferenceDataVersion=1', 'POST',
+                                     {**event, 'id': event_id, 'conferenceData': meet_request()})
         except HTTPException as conflict:
             if getattr(conflict, 'google_status', None) != 409:
                 raise
-            created = google_request(f'{url}/{event_id}?sendUpdates=all', 'PATCH', event)
+            existing = google_request(f'{url}/{event_id}')
+            created = update_calendar_event(url, event_id, event, existing)
     else:
-        created = google_request(f'{url}/{event_id}?sendUpdates=all', 'PATCH', event)
+        created = update_calendar_event(url, event_id, event, existing)
     return {'event_id': created['id'], 'calendar_id': calendar_id, 'invitado': email,
             'inicio': start.isoformat(), 'fin': end.isoformat(),
-            'time_zone': 'America/Santiago', 'google_calendar_url': calendar_url}
+            'time_zone': 'America/Santiago', 'modo': 'google',
+            'evaluador_email': evaluator_email, 'participantes': participants,
+            **calendar_details(created)}
+
+
+def meet_request():
+    return {'createRequest': {'requestId': uuid.uuid4().hex,
+                             'conferenceSolutionKey': {'type': 'hangoutsMeet'}}}
+
+
+def calendar_details(event):
+    conference = event.get('conferenceData') or {}
+    meet_url = event.get('hangoutLink') or next(
+        (item.get('uri') for item in conference.get('entryPoints', []) if item.get('entryPointType') == 'video'), None)
+    return {'estado': event.get('status', 'confirmed'),
+            'google_calendar_url': event.get('htmlLink'), 'meet_url': meet_url,
+            'meet_estado': 'success' if meet_url else conference.get('createRequest', {}).get('status', {}).get('statusCode', 'pending')}
+
+
+def update_calendar_event(url, event_id, event, existing):
+    conference = existing.get('conferenceData') or {}
+    status = conference.get('createRequest', {}).get('status', {}).get('statusCode')
+    if not (existing.get('hangoutLink') or conference.get('entryPoints') or status == 'pending'):
+        event = {**event, 'conferenceData': meet_request()}
+    return google_request(f'{url}/{event_id}?sendUpdates=all&conferenceDataVersion=1', 'PATCH', event)
+
+
+def refresh_calendar(saved):
+    if saved.get('modo') == 'local' or saved.get('calendar_id') == 'local':
+        return saved
+    event = google_request('https://www.googleapis.com/calendar/v3/calendars/'
+                           + quote(saved['calendar_id'], safe='') + '/events/' + quote(saved['event_id'], safe=''))
+    return {**saved, **calendar_details(event),
+            'inicio': event.get('start', {}).get('dateTime', saved.get('inicio')),
+            'fin': event.get('end', {}).get('dateTime', saved.get('fin'))}

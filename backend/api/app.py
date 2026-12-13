@@ -89,6 +89,7 @@ class InformeStarRequest(BaseModel):
 
 
 class CitaRequest(BaseModel):
+    evaluador_email: str = Field(default="", max_length=254)
     inicio: datetime
     duracion_minutos: int = Field(default=60, ge=15, le=180)
 
@@ -432,13 +433,26 @@ def schedule_interview(application_id: str, payload: CitaRequest, authorization:
     record = repository.get_application(application_id)
     if not record:
         raise HTTPException(404, 'Postulación no encontrada')
-    event = google_services.calendar_event(record, payload.inicio, payload.duracion_minutos)
+    event = google_services.calendar_event(record, payload.inicio, payload.duracion_minutos,
+                                           payload.evaluador_email.strip() or user["email"])
     try:
         if not repository.save_calendar(application_id, event, user['email']):
             raise ValueError('Postulación no disponible')
     except Exception:
         raise HTTPException(503, 'Google guardó la cita pero no se confirmó en la base. Reintenta con la misma fecha; no se duplicará el evento.') from None
-    return {'mensaje': 'Entrevista guardada en Google Calendar', 'calendar': event}
+    return {'mensaje': 'Reserva guardada', 'calendar': event}
+
+
+@app.get('/api/postulaciones/{application_id}/entrevista')
+def read_interview(application_id: str, authorization: str | None = Header(default=None)):
+    user = require_user(authorization, EVALUATION_ROLES)
+    record = repository.get_application(application_id)
+    if not record or not record.get('calendar'):
+        raise HTTPException(404, 'No hay entrevista registrada')
+    event = google_services.refresh_calendar(record['calendar'])
+    if not repository.save_calendar(application_id, event, user['email']):
+        raise HTTPException(503, 'No se pudo guardar la actualización de la reserva')
+    return {'calendar': event}
 
 
 @app.get('/api/ofertas', tags=['Ofertas'])

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import FormField from './FormField'
 import FormStatus from './FormStatus'
-import { agendarCita } from '../services/googleCalendarService'
+import { agendarCita, consultarCita } from '../services/googleCalendarService'
 
 const DURATION_PRESETS = ['30', '45', '60', '90']
 
@@ -30,6 +30,7 @@ function getQuickSlots() {
 }
 
 function buildCalendarUrl(saved, candidateEmail) {
+  if (saved?.modo !== 'local' && saved?.calendar_id !== 'local') return saved?.google_calendar_url?.includes('action=TEMPLATE') ? '' : (saved?.google_calendar_url || '')
   if (saved?.google_calendar_url) return saved.google_calendar_url
   if (!saved?.inicio) return ''
   const start = new Date(saved.inicio)
@@ -75,6 +76,7 @@ function downloadIcs(saved, candidateEmail) {
 }
 
 export default function InterviewScheduler({ applicationId, calendar, candidateEmail }) {
+  const [evaluadorEmail, setEvaluadorEmail] = useState(calendar?.evaluador_email || '')
   const [inicio, setInicio] = useState('')
   const [duration, setDuration] = useState('60')
   const [saved, setSaved] = useState(calendar)
@@ -91,15 +93,26 @@ export default function InterviewScheduler({ applicationId, calendar, candidateE
     }
     setStatus({ type: 'loading', message: 'Guardando cita en Google Calendar…' })
     try {
-      const response = await agendarCita(applicationId, date.toISOString(), duration)
+      const response = await agendarCita(applicationId, date.toISOString(), duration, evaluadorEmail.trim())
       setSaved(response.calendar)
       const isLocal = response.calendar?.modo === 'local'
       setStatus({
         type: 'success',
         message: isLocal
           ? 'Entrevista guardada en la ficha. Usa "Abrir en Google Calendar" o descarga el archivo .ics para enviarla.'
-          : 'Entrevista guardada. Se solicitó a Google enviar la invitación al postulante; debe aceptarla en su correo.',
+          : 'Entrevista guardada. Se solicitó a Google enviar la invitación a los participantes; deben aceptarla en su correo.',
       })
+    } catch (error) {
+      setStatus({ type: 'error', message: error.message })
+    }
+  }
+
+  async function refresh() {
+    setStatus({ type: 'loading', message: 'Consultando reserva…' })
+    try {
+      const response = await consultarCita(applicationId)
+      setSaved(response.calendar)
+      setStatus({ type: 'success', message: 'Reserva actualizada desde Google.' })
     } catch (error) {
       setStatus({ type: 'error', message: error.message })
     }
@@ -130,7 +143,11 @@ export default function InterviewScheduler({ applicationId, calendar, candidateE
             <strong>Cita actual:</strong>{' '}
             {new Date(saved.inicio).toLocaleString('es-CL', { timeZone: 'America/Santiago' })} (Chile)
           </div>
+          <p>{saved.modo === 'local' ? 'Modo local: no se enviaron invitaciones ni se creó Meet.' : `Estado: ${saved.estado || 'Registrada'}`}</p>
+          {saved.modo !== 'local' && !saved.meet_url && <p>{saved.meet_estado === 'failure' ? 'Google no pudo crear Meet. Reprograma para reintentar.' : 'Meet pendiente. Actualiza la reserva para consultar el enlace.'}</p>}
           <div className="scheduler-summary-actions">
+            {saved.meet_url && <a className="secondary-button" href={saved.meet_url} target="_blank" rel="noreferrer">Entrar a Google Meet</a>}
+            {saved.modo !== 'local' && <button type="button" className="secondary-button" disabled={busy} onClick={refresh}>Actualizar reserva</button>}
             {calendarLink && (
               <a className="secondary-button" href={calendarLink} target="_blank" rel="noreferrer">
                 Abrir en Google Calendar
@@ -143,6 +160,9 @@ export default function InterviewScheduler({ applicationId, calendar, candidateE
         </div>
       )}
 
+      <FormField label="Correo del evaluador" type="email" required
+        value={evaluadorEmail} onChange={(e) => setEvaluadorEmail(e.target.value)} disabled={busy}
+        hint="Se enviará la invitación al candidato y a este evaluador. Usa cuentas de prueba autorizadas." />
       <div className="scheduler-presets">
         <span className="scheduler-presets-label">Horarios sugeridos:</span>
         <div className="scheduler-chip-row">

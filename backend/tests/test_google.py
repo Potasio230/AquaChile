@@ -52,6 +52,31 @@ class GoogleServiceTests(unittest.TestCase):
         self.assertEqual(retry.call_args.args[1], 'PATCH')
         self.assertIn('sendUpdates=all', retry.call_args.args[0])
 
+    def test_meet_participants_and_local_migration(self):
+        start = datetime.now(timezone.utc) + timedelta(days=2)
+        record = {'codigo': 'AQ-MEET', 'email': 'candidate@example.test', 'calendar': {'calendar_id': 'local'}}
+        response = {'id': 'created', 'htmlLink': 'https://calendar.google.com/event?eid=x',
+                    'hangoutLink': 'https://meet.google.com/abc-defg-hij', 'status': 'confirmed'}
+        with patch.dict(os.environ, {'CALENDAR_MODE': 'google', 'GOOGLE_CALENDAR_ID': 'primary'}), patch.object(google, 'google_request', side_effect=[missing(), response]) as call:
+            result = google.calendar_event(record, start, 60, 'evaluator@example.test')
+        url, method, body = call.call_args.args
+        self.assertIn('/calendars/primary/', url)
+        self.assertIn('conferenceDataVersion=1', url)
+        self.assertEqual(body['conferenceData']['createRequest']['conferenceSolutionKey']['type'], 'hangoutsMeet')
+        self.assertEqual(len(body['attendees']), 2)
+        self.assertEqual(result['meet_url'], response['hangoutLink'])
+        self.assertEqual(result['google_calendar_url'], response['htmlLink'])
+
+    def test_reprogram_preserves_existing_meet_and_refreshes_pending(self):
+        record = {'codigo': 'AQ-MEET', 'email': 'candidate@example.test'}
+        response = {'id': 'same', 'hangoutLink': 'https://meet.google.com/abc-defg-hij'}
+        with patch.object(google, 'google_request', side_effect=[response, response]) as call:
+            google.calendar_event(record, datetime.now(timezone.utc)+timedelta(days=2), 45, 'evaluator@example.test')
+        self.assertNotIn('conferenceData', call.call_args.args[2])
+        with patch.object(google, 'google_request', return_value=response):
+            result = google.refresh_calendar({'calendar_id':'primary','event_id':'same','inicio':'future'})
+        self.assertEqual(result['meet_estado'], 'success')
+
     def test_calendar_rejects_missing_recipient_without_contacting_google(self):
         with patch.object(google, 'google_request') as call:
             with self.assertRaises(HTTPException) as error:
@@ -136,6 +161,19 @@ class GoogleAPITests(unittest.TestCase):
             response = self.client.post(url+'/entrevista', headers=self.headers, json={'inicio': event['inicio']})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get(url, headers=self.headers).json()['calendar']['event_id'], 'event')
+
+    def test_refresh_requires_permission_and_persists_meet(self):
+        ident = self.create_record()
+        url = f'/api/postulaciones/{ident}/entrevista'
+        self.assertEqual(self.client.get(url).status_code, 401)
+        self.assertEqual(self.client.get(url, headers=self.analyst_headers).status_code, 403)
+        self.assertEqual(self.client.get(url, headers=self.headers).status_code, 404)
+        event = {'event_id': 'event', 'calendar_id': 'primary', 'meet_estado': 'pending'}
+        self.api.repository.save_calendar(ident, event, 'test@example.test')
+        refreshed = {**event, 'meet_url': 'https://meet.google.com/abc-defg-hij', 'meet_estado': 'success'}
+        with patch.object(google, 'refresh_calendar', return_value=refreshed):
+            self.assertEqual(self.client.get(url, headers=self.headers).json()['calendar'], refreshed)
+        self.assertEqual(self.api.repository.get_application(ident)['calendar']['meet_url'], refreshed['meet_url'])
 
     def test_invalid_file_does_not_call_google(self):
         with patch.object(google, 'upload_cv') as upload:

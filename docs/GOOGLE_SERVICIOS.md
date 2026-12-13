@@ -106,3 +106,47 @@ ese modo conserva el almacenamiento original y no cumple la carpeta de Drive.
 Referencias: https://developers.google.com/workspace/drive/api/guides/manage-uploads
 https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
 https://developers.google.com/identity/protocols/oauth2/native-app
+
+## Calendar y Meet para EFT (13 de diciembre de 2026)
+
+La ficha solicita correo del evaluador y fecha/duración. El backend invita al candidato y
+al evaluador, pide una conferencia Meet propia del evento (`conferenceDataVersion=1`)
+y persiste `event_id`, `calendar_id`, fechas, participantes, `estado`, `meet_url` y
+`meet_estado`. La reprogramación modifica el evento existente y conserva su Meet.
+Si Google aún está generando el enlace, usar **Actualizar reserva**: consulta Google
+y actualiza la base sin reenviar invitaciones. **Abrir en Google Calendar** usa el
+`htmlLink` del evento; no una plantilla que crearía otro evento.
+
+Configurar `CALENDAR_MODE=google` y completar OAuth antes de la demostración.
+El modo `local` sigue disponible para desarrollo, pero no crea Meet ni envía invitaciones,
+y no acredita la integración de la EFT. Las reservas locales se pueden pasar a Google
+al guardarlas con el modo google activo. Un evento ya creado debe mantenerse en modo
+Google para que las reprogramaciones se comuniquen a sus invitados.
+
+Prueba real pendiente: autorizar la cuenta demo, agendar con dos correos de prueba
+consentidos, comprobar evento y Meet, recepción de ambas invitaciones, recargar la
+ficha, cambiar horario y comprobar que se conserva el identificador y el enlace Meet.
+Las pruebas automatizadas usan dobles: no demuestran entrega de correos ni OAuth real.
+Referencia: https://developers.google.com/workspace/calendar/api/v3/reference/events/insert
+
+## Presentación desde Windows
+
+1. Instalar Python 3.10+ y Node.js 22.12+; cerrar y abrir la terminal tras instalarlos.
+2. Clonar esta versión del repositorio y ejecutar `PREPARAR_WINDOWS.cmd` con doble clic.
+3. La primera vez, el asistente pide el JSON del cliente OAuth de escritorio. El responsable
+   lo facilita por un medio privado; nunca se obtiene de GitHub. Arrastrarlo a la ventana
+   y pulsar Enter. Google abre el permiso de Calendar y Drive: comprobar la cuenta antes de aceptar.
+4. Ejecutar `INICIAR_WINDOWS.cmd`. Mantener abiertas ambas ventanas y abrir
+   http://localhost:5173 cuando frontend y backend indiquen que iniciaron.
+5. Entrar con la cuenta del equipo (rol PSICOLOGO). Agendar una entrevista ficticia,
+   verificar Meet y la invitación, recargar y reprogramar antes de la presentación.
+
+El asistente conserva MongoDB y correo existentes, genera JWT_SECRET_KEY si falta o
+es el ejemplo, y activa CALENDAR_MODE=google. En una instalación nueva usa SQLite:
+si necesitan las mismas postulaciones de Atlas, el responsable debe configurar MongoDB
+privadamente en `.env`. Compartir MongoDB no comparte el permiso de Google.
+No reemplaza un token existente; para renovar uno revocado se usa el script OAuth
+con otro `--output` y se actualiza GOOGLE_TOKEN_FILE. Testing puede requerir reautorizar.
+Requiere Internet. Si los puertos 8001 o 5173 están ocupados, cerrar la instancia anterior.
+El diagnóstico real de envío requiere una prueba en el PC de presentación; instalar
+las dependencias o tener un token no garantiza la recepción de las invitaciones.

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import InterviewScheduler from '../components/InterviewScheduler'
 import { agendarCita } from '../services/googleCalendarService'
 
-vi.mock('../services/googleCalendarService', () => ({ agendarCita: vi.fn() }))
+vi.mock('../services/googleCalendarService', () => ({ agendarCita: vi.fn(), consultarCita: vi.fn() }))
 beforeEach(() => vi.resetAllMocks())
 
 describe('agenda de entrevistas', () => {
@@ -18,9 +18,10 @@ describe('agenda de entrevistas', () => {
     render(<InterviewScheduler applicationId="test-id" candidateEmail="candidate@example.test" />)
     fireEvent.change(screen.getByLabelText(/Fecha y hora de entrevista/), { target: { value: '2099-11-24T15:00' } })
     expect(screen.getByText('candidate@example.test')).toBeVisible()
+    await user.type(screen.getByLabelText(/Correo del evaluador/), 'evaluador@example.test')
     await user.click(screen.getByRole('button', { name: 'Agendar y enviar invitación' }))
     expect(await screen.findByText(/Se solicitó a Google enviar la invitación/)).toBeVisible()
-    expect(agendarCita).toHaveBeenCalledWith('test-id', new Date('2099-11-24T15:00').toISOString(), '60')
+    expect(agendarCita).toHaveBeenCalledWith('test-id', new Date('2099-11-24T15:00').toISOString(), '60', 'evaluador@example.test')
     expect(screen.getByRole('button', { name: 'Reprogramar y notificar' })).toBeEnabled()
   })
   it('muestra un error de Google sin fingir éxito', async () => {
@@ -28,6 +29,7 @@ describe('agenda de entrevistas', () => {
     const user = userEvent.setup()
     render(<InterviewScheduler applicationId="test-id" candidateEmail="candidate@example.test" />)
     fireEvent.change(screen.getByLabelText(/Fecha y hora de entrevista/), { target: { value: '2099-11-24T15:00' } })
+    await user.type(screen.getByLabelText(/Correo del evaluador/), 'evaluador@example.test')
     await user.click(screen.getByRole('button', { name: 'Agendar y enviar invitación' }))
     expect(await screen.findByText('Autoriza Google')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Agendar y enviar invitación' })).toBeEnabled()
@@ -39,4 +41,10 @@ describe('agenda de entrevistas', () => {
     expect(screen.getByText('Selecciona una fecha y hora futuras.')).toBeVisible()
     expect(agendarCita).not.toHaveBeenCalled()
   })
+})
+
+it('abre el evento existente y Meet sin una plantilla duplicada', () => {
+  render(<InterviewScheduler applicationId="1" candidateEmail="c@example.test" calendar={{inicio:'2099-11-24T15:00:00Z', modo:'google', google_calendar_url:'https://calendar.google.com/calendar/event?eid=existing', meet_url:'https://meet.google.com/abc-defg-hij'}} />)
+  expect(screen.getByRole('link', {name:'Abrir en Google Calendar'})).toHaveAttribute('href','https://calendar.google.com/calendar/event?eid=existing')
+  expect(screen.getByRole('link', {name:'Entrar a Google Meet'})).toHaveAttribute('href','https://meet.google.com/abc-defg-hij')
 })
